@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { API, AUTO_LOCK_MINUTES, EXPLORER, MIN_PASSWORD, NETWORK_NAME, SITE, SOURCE } from "../config";
 import { CopyButton, Dialog, Field, Icon, PageHead, Panel, PasswordInput, Working, type IconName } from "./components";
 import { useWallet } from "./context";
-import { ConfirmStep, ForgetDialog, RestoreStep, TestnetNotice, Words, WordsStep } from "./Onboarding";
+import { ConfirmStep, ForgetDialog, RestoreStep, NetworkNotice, Words, WordsStep } from "./Onboarding";
 
 /** What Settings opens on arrival (from the wallet menu). */
 export type SettingsIntent = null | "add";
@@ -129,7 +129,7 @@ export function Settings({ intent, onIntentDone }: { intent: SettingsIntent; onI
           </dl>
           <div className="panel-foot stack" style={{ gap: 12 }}>
             <p className="hint">Recovery words, keys, balance and proofs never leave this browser. The node it reads from sees the same pages of the chain as every other wallet.</p>
-            <TestnetNotice />
+            <NetworkNotice />
           </div>
         </Panel>
 

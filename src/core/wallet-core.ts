@@ -6,7 +6,18 @@
 // waiting for a page never touches the wallet that replaced it.
 
 import type * as WasmModule from "../wasm/zoka_pq_wallet_wasm.js";
-import { CHECKPOINT_EVERY_MS, KDF, MEMO_BYTES, MIN_PASSWORD, NETWORK, PAGE_BLOCKS, POLL_MS } from "../config";
+import {
+  CHECKPOINT_EVERY_MS,
+  KDF,
+  MAINNET,
+  MEMO_BYTES,
+  MIN_PASSWORD,
+  NETWORK,
+  NETWORK_NAME,
+  PAGE_BLOCKS,
+  POLL_MS,
+  TERMS,
+} from "../config";
 import { memoBytes, tagNoteBytes } from "../lib/amount";
 import { parsePaymentText } from "../lib/payment";
 import { ApiError, type Api } from "./api";
@@ -38,6 +49,7 @@ export type Wasm = Pick<
   | "shortOf"
   | "integratedShort"
   | "integratedTag"
+  | "zokaIdInput"
   | "tagMemo"
   | "deriveKey"
   | "qrMatrix"
@@ -107,6 +119,13 @@ export interface CoreState {
 export interface Recipient {
   full: string;
   short: string;
+  /**
+   * The address to show the payer: the short one on the testnet; on the
+   * mainnet, the one they gave (an exchange's with its customer code inside).
+   */
+  shown: string;
+  /** What the recipient's Zoka ID is made from (the WebAssembly's `zokaIdInput`). */
+  idInput: string;
   amount?: string;
   /**
    * The customer code of an exchange's integrated address, in decimal: the
@@ -748,23 +767,28 @@ export class WalletCore {
   async resolve(text: string): Promise<Recipient> {
     const { address, amount } = parsePaymentText(text);
     const kind = this.wasm.addressKind(address, NETWORK);
-    if (kind === "full") return { full: address, short: this.wasm.shortOf(address, NETWORK), ...(amount ? { amount } : {}) };
+    const idInput = this.wasm.zokaIdInput(address, NETWORK);
+    if (kind === "full") {
+      const short = this.wasm.shortOf(address, NETWORK);
+      return { full: address, short, shown: short, idInput, ...(amount ? { amount } : {}) };
+    }
     let short = address;
     let tag: string | undefined;
     if (kind === "integrated") {
       short = this.wasm.integratedShort(address, NETWORK);
       tag = this.wasm.integratedTag(address, NETWORK);
     } else if (kind !== "short") {
-      throw new CoreError("That is not a Zoka Quantic Testnet address");
+      throw new CoreError(`That is not a ${NETWORK_NAME} address`);
     }
     const full = await this.api.resolve(short, this.controller.signal);
     if (!full) {
-      throw new CoreError("Nobody has published that short address yet: ask for the full address");
+      throw new CoreError(`Nobody has published that ${TERMS.address} yet: ask for the ${TERMS.full}`);
     }
     if (!this.wasm.matchesShort(full, short, NETWORK)) {
       throw new CoreError("The node answered with an address that does not match: payment stopped");
     }
-    return { full, short, ...(tag !== undefined ? { tag } : {}), ...(amount ? { amount } : {}) };
+    const shown = MAINNET ? address : short;
+    return { full, short, shown, idInput, ...(tag !== undefined ? { tag } : {}), ...(amount ? { amount } : {}) };
   }
 
   quote(amountAtoms: bigint): Quote {

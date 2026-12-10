@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { EXPLORER, MEMO_BYTES } from "../config";
+import { EXPLORER, MAINNET, MEMO_BYTES, NETWORK_NAME, TERMS, TICKER } from "../config";
 import type { Recipient, Sent } from "../core/wallet-core";
 import { AmountError, atomsToInput, formatZka, memoBytes, parseZka, tagNoteBytes } from "../lib/amount";
 import { middle, parsePaymentText } from "../lib/payment";
@@ -72,7 +72,7 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
       }
       const quote = await client.quote(atoms);
       if (!quote.enough) {
-        setError({ field: "amount", text: quote.reason ?? "Not enough ZKA for this payment" });
+        setError({ field: "amount", text: quote.reason ?? `Not enough ${TICKER} for this payment` });
         return;
       }
       setFlow({ step: "review", recipient, amount: atoms, fee: BigInt(quote.fee_atoms ?? 0), memo });
@@ -110,7 +110,7 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
           <p className="amount-big">
             {formatZka(sent.amount_atoms)}
             <span className="unit" style={{ fontSize: 13, verticalAlign: "middle" }}>
-              ZKA
+              {TICKER}
             </span>
           </p>
           <p className="muted">
@@ -165,15 +165,15 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
           <dt>To</dt>
           <dd>
             <span className="mono" style={{ fontSize: 13 }}>
-              {flow.recipient.short || middle(flow.recipient.full, 14)}
+              {flow.recipient.shown || middle(flow.recipient.full, 14)}
             </span>
-            {flow.recipient.short && <span className="hint" style={{ display: "block", marginTop: 4 }}>Full address checked against this short address here.</span>}
+            {flow.recipient.short && <span className="hint" style={{ display: "block", marginTop: 4 }}>{`${TERMS.Full} checked against this ${TERMS.address} here.`}</span>}
           </dd>
           {flow.recipient.short && (
             <>
               <dt>Zoka ID</dt>
               <dd>
-                <ZokaIdRow short={flow.recipient.short} label="" />
+                <ZokaIdRow input={flow.recipient.idInput} label="" />
                 <span className="hint" style={{ display: "block", marginTop: 6 }}>
                   Ask the recipient for their code and compare it before you send.
                 </span>
@@ -194,11 +194,11 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
             </>
           )}
           <dt>Amount</dt>
-          <dd>{formatZka(flow.amount)} ZKA</dd>
+          <dd>{formatZka(flow.amount)} {TICKER}</dd>
           <dt>Network fee</dt>
-          <dd>{formatZka(flow.fee)} ZKA</dd>
+          <dd>{formatZka(flow.fee)} {TICKER}</dd>
           <dt>Total</dt>
-          <dd className="total">{formatZka(total)} ZKA</dd>
+          <dd className="total">{formatZka(total)} {TICKER}</dd>
           {flow.memo && (
             <>
               <dt>Note</dt>
@@ -212,7 +212,7 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
             Edit
           </button>
           <button type="button" className="btn primary wide" onClick={() => send(flow)}>
-            Send {formatZka(flow.amount)} ZKA
+            Send {formatZka(flow.amount)} {TICKER}
           </button>
         </div>
       </div>
@@ -229,7 +229,11 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
         <Field
           label="To"
           error={error?.field === "to" ? error.text : null}
-          hint="A short, full or exchange deposit (integrated) Zoka Quantic Testnet address."
+          hint={
+            MAINNET
+              ? `A ${NETWORK_NAME} address (ZQ…), an exchange's deposit address included.`
+              : "A short, full or exchange deposit (integrated) Zoka Quantic Testnet address."
+          }
           right={
             <div className="row" style={{ gap: 14 }}>
               {navigator.clipboard?.readText && (
@@ -265,7 +269,7 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
         <Field
           label="Amount"
           error={error?.field === "amount" ? error.text : null}
-          hint={`Available: ${formatZka(wallet.spendable)} ZKA`}
+          hint={`Available: ${formatZka(wallet.spendable)} ${TICKER}`}
           right={
             wallet.maxSendable > 0 ? (
               <button type="button" className="link" onClick={() => setAmount(atomsToInput(BigInt(wallet.maxSendable)))}>
@@ -288,7 +292,7 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
                   setAmount(e.target.value);
                 }}
               />
-              <span className="input-unit">ZKA</span>
+              <span className="input-unit">{TICKER}</span>
             </div>
           )}
         </Field>
@@ -322,8 +326,8 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
     <>
       <PageHead
         eyebrow={`${wallet.name} · Send`}
-        title="Send ZKA"
-        lede="To a short or a full address. The payment is proved in this browser before it is sent, and its amount and note stay between you and the recipient."
+        title={`Send ${TICKER}`}
+        lede={`${MAINNET ? `To any ${NETWORK_NAME} address.` : "To a short or a full address."} The payment is proved in this browser before it is sent, and its amount and note stay between you and the recipient.`}
       />
       <div className="split">
         <Panel title={STEP_NAMES[flow.step]} label="Payment">
@@ -334,20 +338,20 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
             <dt>Wallet</dt>
             <dd>{wallet.name}</dd>
             <dt>Available</dt>
-            <dd>{formatZka(wallet.spendable)} ZKA</dd>
+            <dd>{formatZka(wallet.spendable)} {TICKER}</dd>
             <dt>Max in one payment</dt>
-            <dd>{formatZka(wallet.maxSendable)} ZKA</dd>
+            <dd>{formatZka(wallet.maxSendable)} {TICKER}</dd>
             {wallet.reserved > 0 && (
               <>
                 <dt>Waiting</dt>
-                <dd>{formatZka(wallet.reserved)} ZKA</dd>
+                <dd>{formatZka(wallet.reserved)} {TICKER}</dd>
               </>
             )}
           </dl>
           <div className="panel-foot">
             <p className="hint">
               One payment at a time: while one waits for its block, the next has to wait too. Payments expire if no
-              block takes them within 20 blocks, and the ZKA come back.
+              block takes them within 20 blocks, and the {TICKER} come back.
             </p>
           </div>
         </Panel>

@@ -315,8 +315,8 @@ describe("the wallet core", () => {
     node.directory.set(short, eve.address());
     await expect(core.resolve(short)).rejects.toThrow("does not match");
     node.directory.set(short, bob.address());
-    expect(await core.resolve(`zoka:${short}?amount=2.5`)).toEqual({ full: bob.address(), short, amount: "2.5" });
-    expect(await core.resolve(bob.address())).toEqual({ full: bob.address(), short });
+    expect(await core.resolve(`zoka:${short}?amount=2.5`)).toEqual({ full: bob.address(), short, shown: short, idInput: short, amount: "2.5" });
+    expect(await core.resolve(bob.address())).toEqual({ full: bob.address(), short, shown: short, idInput: short });
     await expect(core.resolve("zqtest2nothing")).rejects.toThrow("not a Zoka Quantic Testnet address");
     bob.free();
     eve.free();
@@ -348,7 +348,7 @@ describe("the wallet core", () => {
     node.directory.set(short, eve.address());
     await expect(core.resolve(integrated)).rejects.toThrow("does not match");
     node.directory.set(short, exchange.address());
-    expect(await core.resolve(`zoka:${integrated}?amount=3`)).toEqual({ full: exchange.address(), short, tag: "42", amount: "3" });
+    expect(await core.resolve(`zoka:${integrated}?amount=3`)).toEqual({ full: exchange.address(), short, shown: short, idInput: short, tag: "42", amount: "3" });
 
     // The code takes room from the note: 512 bytes in all.
     const room = 512 - "zoka-tag:42\n".length;
@@ -356,6 +356,40 @@ describe("the wallet core", () => {
     exchange.free();
     eve.free();
     core.lock();
+  });
+
+  it("on the mainnet, shows the address as given and makes its Zoka ID with the code", async () => {
+    // A mainnet build: the network is fixed when the site is built.
+    vi.resetModules();
+    vi.stubEnv("VITE_ZOKA_NETWORK", "mainnet");
+    vi.stubEnv("VITE_ZOKA_API", "https://api.example.test");
+    vi.stubEnv("VITE_ZOKA_EXPLORER", "https://scan.example.test");
+    try {
+      const { WalletCore: MainnetCore } = await import("./wallet-core");
+      // The node's fixed mainnet vector (zoka-pq-pool, integrated.rs): seed 2.
+      const seed2 = "acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount exchange";
+      const plain = "ZQ2ywrjCmqnKp8qSKRny1NtswTYki31scU9nqPJCKZuvzHvpP4AHbwYzSNheS9c";
+      const coded = "ZQ2ywrjCmqnKp8qSKRny1NtswTYki31scU9nqPJCKZuvzHvpP4AHbwYzX6arr8v";
+      const exchange = new wasm.WebWallet(seed2, 1, new Uint8Array());
+      expect(exchange.shortAddress()).toBe(plain);
+      expect(exchange.address().startsWith("ZQKEY")).toBe(true);
+
+      const node = new FakeNode();
+      const store = await VaultStore.open(new IDBFactory());
+      const core = new MainnetCore({ wasm, api: node, store, emit: () => undefined });
+      await core.init();
+      node.directory.set(plain, exchange.address());
+      expect(await core.resolve(coded)).toEqual({ full: exchange.address(), short: plain, shown: coded, idInput: coded, tag: "42" });
+      expect(await core.resolve(plain)).toEqual({ full: exchange.address(), short: plain, shown: plain, idInput: plain });
+      expect(await core.resolve(exchange.address())).toEqual({ full: exchange.address(), short: plain, shown: plain, idInput: plain });
+      // A testnet address is not one of this network's.
+      await expect(core.resolve("zqtest22m1iDEYKpaemBFZMVj2k1SAzEV9BGL1uFXRZVABUrvAYuHQRbj")).rejects.toThrow(
+        "not a Zoka Quantic Mainnet address",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 
   it("says why an empty wallet cannot pay", async () => {

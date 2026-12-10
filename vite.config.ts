@@ -1,8 +1,44 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react-swc";
 
 const pkg = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
+
+/** The testnet node's API: the one origin public/_headers lets the page reach. */
+const TESTNET_API = "https://api.zokascan.cc";
+
+/**
+ * A mainnet build (VITE_ZOKA_NETWORK=mainnet) needs its own API and explorer,
+ * given at build time: there is no default to fall back to, so a forgotten
+ * variable stops the build instead of shipping a wallet pointed at the
+ * testnet. Its _headers let the page reach that API instead of the testnet's.
+ */
+function network(mode: string): Plugin {
+  const env = loadEnv(mode, process.cwd(), "VITE_ZOKA_");
+  const mainnet = env.VITE_ZOKA_NETWORK === "mainnet";
+  const api = (env.VITE_ZOKA_API ?? "").trim().replace(/\/+$/, "");
+  return {
+    name: "zoka-network",
+    apply: "build",
+    configResolved() {
+      if (!mainnet) return;
+      const required: [string, string][] = [["VITE_ZOKA_API", api], ["VITE_ZOKA_EXPLORER", env.VITE_ZOKA_EXPLORER ?? ""]];
+      for (const [name, value] of required) {
+        if (!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/.*)?$/i.test(value.trim())) {
+          throw new Error(`A mainnet build needs ${name}=https://… (got "${value}")`);
+        }
+      }
+    },
+    writeBundle(options) {
+      if (!mainnet || !options.dir) return;
+      const file = `${options.dir}/_headers`;
+      const headers = readFileSync(file, "utf8");
+      if (!headers.includes(TESTNET_API)) throw new Error("public/_headers no longer names the testnet API");
+      writeFileSync(file, headers.split(TESTNET_API).join(new URL(api).origin));
+    },
+  };
+}
 
 /**
  * The headers Cloudflare Pages sends for every page (public/_headers), for
@@ -29,8 +65,8 @@ function pagesHeaders(): Record<string, string> {
 
 // The wallet is a static site: everything it runs ships in dist/, and the only
 // other origin it talks to is the node's public API (see public/_headers).
-export default defineConfig({
-  plugins: [react()],
+export default defineConfig(({ mode }) => ({
+  plugins: [react(), network(mode)],
   define: { __APP_VERSION__: JSON.stringify(pkg.version) },
   build: {
     target: "es2022",
@@ -48,4 +84,4 @@ export default defineConfig({
     setupFiles: ["./src/test/setup.ts"],
     testTimeout: 60_000,
   },
-});
+}));

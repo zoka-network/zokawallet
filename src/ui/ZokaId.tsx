@@ -3,17 +3,19 @@ import { ZOKA_ID_BACKGROUND, ZOKA_ID_PALETTE, ZOKA_ID_SIDE, zokaId, type ZokaId 
 
 // The Zoka ID of an address: the mosaic and the code that ZKAPriv, ZSilent and
 // ZokaScan show for the same address (docs/ZOKA-ID.md of the node repository).
+// Its input is a short address (testnet) or the whole address with its
+// customer code (mainnet): the WebAssembly's `zokaIdInput` says which.
 
-export function useZokaId(short: string | undefined): ZokaId | null {
+export function useZokaId(input: string | undefined): ZokaId | null {
   const [id, setId] = useState<ZokaId | null>(null);
   useEffect(() => {
     let live = true;
     setId(null);
-    if (short) void zokaId(short).then((value) => live && setId(value));
+    if (input) void zokaId(input).then((value) => live && setId(value));
     return () => {
       live = false;
     };
-  }, [short]);
+  }, [input]);
   return id;
 }
 
@@ -47,8 +49,8 @@ export function ZokaIdMosaic({ cells, size = 40 }: { cells: number[] | null; siz
   );
 }
 
-export function ZokaIdRow({ short, label = "Zoka ID", size = 40 }: { short: string | undefined; label?: string; size?: number }) {
-  const id = useZokaId(short);
+export function ZokaIdRow({ input, label = "Zoka ID", size = 40 }: { input: string | undefined; label?: string; size?: number }) {
+  const id = useZokaId(input);
   return (
     <div className="zoka-id">
       <ZokaIdMosaic cells={id?.cells ?? null} size={size} />

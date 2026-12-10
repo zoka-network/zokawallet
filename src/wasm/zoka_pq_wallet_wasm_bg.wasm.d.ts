@@ -11,6 +11,7 @@ export const newPhrase: () => [number, number, number, number];
 export const qrMatrix: (a: number, b: number) => [number, number, number, number];
 export const shortOf: (a: number, b: number, c: number) => [number, number];
 export const tagMemo: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+export const ticker: (a: number) => [number, number];
 export const validPhrase: (a: number, b: number) => number;
 export const webwallet_addAddress: (a: number) => [number, number, number];
 export const webwallet_addPage: (a: number, b: number, c: number) => [number, number, number];
@@ -33,6 +34,7 @@ export const webwallet_shortAddress: (a: number) => [number, number, number, num
 export const webwallet_shortAddressAt: (a: number, b: number) => [number, number, number, number];
 export const webwallet_status: (a: number) => [number, number];
 export const webwallet_viewKey: (a: number) => [number, number, number, number];
+export const zokaIdInput: (a: number, b: number, c: number) => [number, number];
 export const __wbindgen_exn_store: (a: number) => void;
 export const __externref_table_alloc: () => number;
 export const __wbindgen_externrefs: WebAssembly.Table;
