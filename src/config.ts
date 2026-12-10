@@ -62,3 +62,9 @@ export const POLL_MS = 20_000;
 export const PAGE_BLOCKS = 100;
 /** How often the signed checkpoint is read again. */
 export const CHECKPOINT_EVERY_MS = 5 * 60_000;
+/**
+ * How often an open wallet notes its addresses again at the public node. A
+ * full directory drops the entry nobody used for the longest time (decided on
+ * 10/12); noting it again is usually just a lookup, which counts as a use.
+ */
+export const REPUBLISH_MS = 7 * 24 * 60 * 60_000;
