@@ -16,6 +16,7 @@ import {
   NETWORK_NAME,
   PAGE_BLOCKS,
   POLL_MS,
+  REPUBLISH_MS,
   TERMS,
 } from "../config";
 import { memoBytes, tagNoteBytes } from "../lib/amount";
@@ -463,7 +464,7 @@ export class WalletCore {
         if (!this.live(generation)) return;
         this.sync = { state: "idle" };
         this.emit();
-        if (!this.publishing && !this.active?.secret.published && this.now() >= this.publishAfter) {
+        if (!this.publishing && this.publishDue() && this.now() >= this.publishAfter) {
           void this.publishAddress(generation);
         }
       } catch (error) {
@@ -528,12 +529,21 @@ export class WalletCore {
     });
   }
 
+  /** Never noted, or noted more than `REPUBLISH_MS` ago. */
+  private publishDue(): boolean {
+    const secret = this.active?.secret;
+    return !!secret && (!secret.published || this.now() - (secret.publishedAt ?? 0) >= REPUBLISH_MS);
+  }
+
   /**
    * Makes the short address resolve: if no node knows it yet, the Worker
    * finds its Argon2id stamp (seconds) and the public node keeps the record.
+   * A week later it runs again: the lookup alone keeps a known entry, and an
+   * entry a full node dropped is noted again. The extra addresses follow.
    */
   private async publishAddress(generation: number): Promise<void> {
-    if (!this.active || this.active.secret.published || this.publishing) return;
+    if (!this.active || !this.publishDue() || this.publishing) return;
+    const again = this.active.secret.published;
     this.publishing = true;
     this.emit();
     try {
@@ -548,8 +558,11 @@ export class WalletCore {
         await this.api.publish(this.record, signal);
         if (!this.live(generation)) return;
       }
-      await this.updateSecret(generation, { published: true });
+      await this.updateSecret(generation, { published: true, publishedAt: this.now() });
       this.publishFailures = 0;
+      if (again) {
+        for (const index of this.active?.secret.publishedExtra ?? []) void this.publishExtra(generation, index);
+      }
     } catch {
       // Busy, offline or an older node: later, with the same stamp.
       this.publishFailures++;

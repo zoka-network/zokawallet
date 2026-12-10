@@ -64,10 +64,10 @@ class FakeNode implements Api {
   }
 }
 
-async function setup(node = new FakeNode(), factory = new IDBFactory()) {
+async function setup(node = new FakeNode(), factory = new IDBFactory(), now?: () => number) {
   const store = await VaultStore.open(factory);
   const states: CoreState[] = [];
-  const core = new WalletCore({ wasm, api: node, store, emit: (state) => states.push(state) });
+  const core = new WalletCore({ wasm, api: node, store, emit: (state) => states.push(state), now });
   await core.init();
   return { core, node, store, states, factory };
 }
@@ -230,6 +230,39 @@ describe("the wallet core", () => {
     core.refresh();
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(node.published).toHaveLength(1);
+    core.lock();
+  });
+
+  // Decided on 10/12: a full directory drops the entry nobody used for the
+  // longest time, so an open wallet notes its address again after a week.
+  it("notes its address again after a week: a lookup if kept, a stamp if dropped", async () => {
+    const week = 7 * 24 * 60 * 60_000;
+    let clock = Date.now();
+    const { core, node, states } = await setup(new FakeNode(), new IDBFactory(), () => clock);
+    const state = await core.create(PASSWORD, "Main", core.newPhrase());
+    const short = state.wallet!.short;
+    await until(() => node.published.length === 1 && states.at(-1)?.wallet?.published === true);
+    node.directory.set(short, JSON.parse(node.published[0]!).address);
+    const lookups = () => node.calls.filter((call) => call === `resolve:${short}`).length;
+    const first = lookups();
+
+    // Within the week: nothing.
+    core.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(lookups()).toBe(first);
+
+    // A week later the node still has it: one lookup, no new record.
+    clock += week;
+    core.refresh();
+    await until(() => lookups() === first + 1 && states.at(-1)?.wallet?.publishing === false);
+    expect(node.published).toHaveLength(1);
+
+    // Another week, and a full node had dropped it: noted again.
+    node.directory.delete(short);
+    clock += week;
+    core.refresh();
+    await until(() => node.published.length === 2);
+    expect(wasm.shortOf(JSON.parse(node.published[1]!).address, 2)).toBe(short);
     core.lock();
   });
 
