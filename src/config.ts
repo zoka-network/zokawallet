@@ -1,8 +1,19 @@
 // What this build of the wallet talks to and how it keeps its secrets.
+//
+// One site per network (docs/HOJA-MAINNET.md, D3): the network is fixed when
+// the site is built. `VITE_ZOKA_NETWORK=mainnet` builds the mainnet wallet,
+// which also needs `VITE_ZOKA_API` and `VITE_ZOKA_EXPLORER` (vite.config.ts
+// refuses the build without them); anything else builds the testnet one.
 
-/** The node's public API (seed2, behind the Cloudflare tunnel). */
-export const API = "https://api.zokascan.cc";
-export const EXPLORER = "https://zokascan.cc";
+/** Whether this build follows Zoka Quantic Mainnet. */
+export const MAINNET = import.meta.env.VITE_ZOKA_NETWORK === "mainnet";
+
+const configured = (name: "VITE_ZOKA_API" | "VITE_ZOKA_EXPLORER") =>
+  ((import.meta.env[name] as string | undefined) ?? "").trim().replace(/\/+$/, "");
+
+/** The node's public API (testnet: seed2, behind the Cloudflare tunnel). */
+export const API = MAINNET ? configured("VITE_ZOKA_API") : "https://api.zokascan.cc";
+export const EXPLORER = MAINNET ? configured("VITE_ZOKA_EXPLORER") : "https://zokascan.cc";
 export const SITE = "https://zoka.network";
 export const SOURCE = "https://github.com/zoka-network/zokawallet";
 // The same networks, in the same order, as the footer of zoka.network.
@@ -10,11 +21,26 @@ export const GITHUB = "https://github.com/zoka-network";
 export const X = "https://x.com/zokanetwork";
 export const DISCORD = "https://discord.gg/uZRPcNb3m7";
 
-/** Zoka Quantic Testnet v3: the only network a web wallet follows today. */
-export const NETWORK = 2;
-export const NETWORK_NAME = "Zoka Quantic Testnet";
+/** The pool's network byte: 1 mainnet, 2 testnet. */
+export const NETWORK = MAINNET ? 1 : 2;
+export const NETWORK_NAME = MAINNET ? "Zoka Quantic Mainnet" : "Zoka Quantic Testnet";
+/**
+ * The coin's symbol: ZOKA on the mainnet, ZKA on the testnet. The same as the
+ * WebAssembly's `ticker(NETWORK)` and the node's `ticker` (a test checks it).
+ */
+export const TICKER = MAINNET ? "ZOKA" : "ZKA";
 
-/** 1 ZKA = 1,000,000 atoms. */
+/**
+ * What the wallet calls its addresses. On the mainnet there is one address
+ * (`ZQ…`, 63 characters, an exchange's customer code inside) and the long
+ * form behind it is a "full payment key", shown only on request. The testnet
+ * keeps its short and full addresses.
+ */
+export const TERMS = MAINNET
+  ? { address: "address", Address: "Address", full: "full payment key", Full: "Full payment key" }
+  : { address: "short address", Address: "Short address", full: "full address", Full: "Full address" };
+
+/** 1 coin = 1,000,000 atoms. */
 export const DECIMALS = 6;
 export const ATOMS = 10n ** BigInt(DECIMALS);
 export const MAX_SUPPLY_ATOMS = 23_000_000n * ATOMS;

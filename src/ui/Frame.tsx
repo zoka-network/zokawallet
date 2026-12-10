@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { DISCORD, EXPLORER, GITHUB, NETWORK_NAME, SITE, SOURCE, X } from "../config";
+import { DISCORD, EXPLORER, GITHUB, MAINNET, NETWORK_NAME, SITE, SOURCE, X } from "../config";
 
 // The bar at the top and the footer, as in ZokaScan.
 
@@ -56,7 +56,8 @@ export function SiteFooter() {
     <footer className="site-footer">
       <div className="site-footer-inner">
         <span>
-          Zoka Web Wallet {__APP_VERSION__} · {NETWORK_NAME} · test coins only
+          Zoka Web Wallet {__APP_VERSION__} · {NETWORK_NAME}
+          {!MAINNET && " · test coins only"}
         </span>
         <nav aria-label="Zoka">
           <a href={SITE} target="_blank" rel="noopener noreferrer">

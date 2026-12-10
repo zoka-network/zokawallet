@@ -1,5 +1,7 @@
 // Zoka ID (docs/ZOKA-ID.md of the node repository): the mosaic (v1) and the
-// 80-bit code (v2) of a short address. The same address gives the same ID in
+// 80-bit code (v2) of an address: a short address on the testnet, the whole
+// address with its customer code on the mainnet (the WebAssembly's
+// `zokaIdInput` gives the input). The same address gives the same ID in
 // ZKAPriv, ZSilent, this wallet and ZokaScan, so a payer can confirm a
 // recipient by comparing codes.
 
@@ -31,10 +33,10 @@ async function sha256(...parts: Uint8Array[]): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.digest("SHA-256", data));
 }
 
-/** The ID of a short address, or null for an input that has none. */
-export async function zokaId(short: string): Promise<ZokaId | null> {
-  if (!VALID.test(short) || !globalThis.crypto?.subtle) return null;
-  const seed = await sha256(encoder.encode(SEED_DOMAIN), encoder.encode(short));
+/** The ID of an input from `zokaIdInput`, or null for one that has none. */
+export async function zokaId(input: string): Promise<ZokaId | null> {
+  if (!VALID.test(input) || !globalThis.crypto?.subtle) return null;
+  const seed = await sha256(encoder.encode(SEED_DOMAIN), encoder.encode(input));
   const hex = Array.from(seed.slice(0, 10), (byte) => byte.toString(16).padStart(2, "0"))
     .join("")
     .toUpperCase();

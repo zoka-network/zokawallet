@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { MIN_PASSWORD, NETWORK_NAME } from "../config";
+import { MAINNET, MIN_PASSWORD, NETWORK_NAME, TICKER } from "../config";
 import { PublicFrame } from "./Frame";
 import { Dialog, Field, Icon, PasswordInput, Working } from "./components";
 import { useWallet } from "./context";
@@ -9,10 +9,10 @@ import { useWallet } from "./context";
 // The steps are bodies without a frame: the sign-in page puts them in its
 // panel, and Settings in a window when a wallet is added.
 
-export function TestnetNotice() {
+export function NetworkNotice() {
   return (
     <p className="notice">
-      This is the {NETWORK_NAME}: its ZKA have no value. The wallet runs in this page, so it is only as safe as this
+      This is the {NETWORK_NAME}: its {TICKER} {MAINNET ? "have real value" : "have no value"}. The wallet runs in this page, so it is only as safe as this
       browser and the code this site serves. For larger amounts use ZSilent or ZKAPriv.
     </p>
   );
@@ -266,7 +266,7 @@ function AuthPage({
               <p className="stat-hint">The 24 words also open it in ZSilent and ZKAPriv</p>
             </div>
           </div>
-          <TestnetNotice />
+          <NetworkNotice />
         </section>
         <section className="panel" aria-label={step ? `Step ${step.at} of ${step.of}: ${step.name}` : label}>
           <div className="panel-head">

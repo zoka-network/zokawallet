@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { TERMS, TICKER } from "../config";
 import { CopyButton, Icon, PageHead, Panel, Qr } from "./components";
 import { useWallet } from "./context";
 import { ZokaIdRow } from "./ZokaId";
 
-// The short address is the one to share (and the one in the QR, as in
-// ZKAPriv). The full one always works, also before the short one resolves.
+// The short address (on the mainnet, the address) is the one to share, and
+// the one in the QR, as in ZKAPriv. The full one always works, also before
+// the short one resolves; the mainnet calls it the full payment key.
 
 export function Receive() {
   const { state } = useWallet();
@@ -15,21 +17,21 @@ export function Receive() {
     <>
       <PageHead
         eyebrow={`${wallet.name} · Receive`}
-        title="Receive ZKA"
+        title={`Receive ${TICKER}`}
         lede="Anyone with ZSilent, ZKAPriv or this wallet can pay this address. Sharing it does not show your balance or your payments."
       />
       <div className="split even">
         <Panel title="QR code">
           <div className="qr-panel">
             {wallet.published ? (
-              <Qr text={wallet.short} label="QR code of your short address" />
+              <Qr text={wallet.short} label={`QR code of your ${TERMS.address}`} />
             ) : (
               <div className="banner" style={{ width: "100%" }}>
                 <Icon name="light" />
                 <p className="grow">
                   {wallet.publishing
-                    ? "Activating your short address. This takes a few seconds."
-                    : "Your short address activates once the network answers. Meanwhile, share the full address."}
+                    ? `Activating your ${TERMS.address}. This takes a few seconds.`
+                    : `Your ${TERMS.address} activates once the network answers. Meanwhile, share the ${TERMS.full}.`}
                 </p>
               </div>
             )}
@@ -37,14 +39,14 @@ export function Receive() {
         </Panel>
         <div className="stack" style={{ gap: 24 }}>
           {wallet.published && (
-            <Panel title="Short address">
+            <Panel title={TERMS.Address}>
               <div className="panel-body stack">
                 <p className="address-short">{wallet.short}</p>
                 <div className="actions start">
                   <CopyButton text={wallet.short} label="Copy address" />
                 </div>
-                <p className="hint">The payer's wallet turns it into the full address and checks that both belong together.</p>
-                <ZokaIdRow short={wallet.short} />
+                <p className="hint">{`The payer's wallet turns it into the ${TERMS.full} and checks that both belong together.`}</p>
+                <ZokaIdRow input={wallet.short} />
                 <p className="hint">The payer's wallet shows this code before sending: read it to them to confirm it is you.</p>
               </div>
             </Panel>
@@ -52,7 +54,7 @@ export function Receive() {
           <Panel>
             <button type="button" className="disclose" onClick={() => setFull(!full)} aria-expanded={full}>
               <span className="grow">
-                <span className="disclose-title">Full address</span>
+                <span className="disclose-title">{TERMS.Full}</span>
                 <span className="disclose-sub">Long, but it always works.</span>
               </span>
               <Icon name={full ? "down" : "chevron"} />
@@ -63,7 +65,7 @@ export function Receive() {
                   <p className="mono">{wallet.address}</p>
                 </div>
                 <div className="actions start">
-                  <CopyButton text={wallet.address} label="Copy full address" />
+                  <CopyButton text={wallet.address} label={`Copy ${TERMS.full}`} />
                 </div>
               </div>
             )}
@@ -125,7 +127,7 @@ function MoreAddresses() {
             <div className="qr-panel">
               <Qr text={current.short} label={`QR code of address ${current.index}`} />
             </div>
-            <ZokaIdRow short={current.short} label={`Zoka ID of address #${current.index}`} />
+            <ZokaIdRow input={current.short} label={`Zoka ID of address #${current.index}`} />
           </>
         )}
         {error && <p className="hint" role="alert">{error}</p>}

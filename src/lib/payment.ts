@@ -1,5 +1,5 @@
 // What a QR code or a link carries, as ZKAPriv reads it: the bare address, or
-// `zoka:<address>?amount=<ZKA>`.
+// `zoka:<address>?amount=<coins>`.
 
 export interface PaymentText {
   address: string;

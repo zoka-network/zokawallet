@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { Movement } from "../core/wallet-core";
+import { TERMS, TICKER } from "../config";
 import { formatZka } from "../lib/amount";
 import { MovementDialog, MovementList } from "./Activity";
 import type { Tab } from "./App";
@@ -27,7 +28,7 @@ export function Overview({ go }: { go: (tab: Tab) => void }) {
       <PageHead eyebrow={`${wallet.name} · Total balance`}>
         <h1 className="balance">
           {formatZka(total)}
-          <span className="unit">ZKA</span>
+          <span className="unit">{TICKER}</span>
         </h1>
         <div className="status-line">
           <span className={`dot${offline ? " off" : syncing ? " busy" : ""}`} />
@@ -82,8 +83,8 @@ export function Overview({ go }: { go: (tab: Tab) => void }) {
               <Icon name="light" />
               <p className="grow">
                 {wallet.publishing
-                  ? "Activating your short address. This takes a few seconds."
-                  : "Your short address activates once the network answers. Until then, share the full address."}
+                  ? `Activating your ${TERMS.address}. This takes a few seconds.`
+                  : `Your ${TERMS.address} activates once the network answers. Until then, share the ${TERMS.full}.`}
               </p>
             </div>
           )}
@@ -93,22 +94,22 @@ export function Overview({ go }: { go: (tab: Tab) => void }) {
       <div className="stats money block-gap">
         <div className="stat">
           <p className="label">Available</p>
-          <p className="stat-value">{formatZka(wallet.spendable)} ZKA</p>
+          <p className="stat-value">{formatZka(wallet.spendable)} {TICKER}</p>
           <p className="stat-hint">Ready to send</p>
         </div>
         <div className="stat">
           <p className="label">Waiting for a block</p>
-          <p className={`stat-value${wallet.reserved > 0 ? " amber" : ""}`}>{formatZka(wallet.reserved)} ZKA</p>
+          <p className={`stat-value${wallet.reserved > 0 ? " amber" : ""}`}>{formatZka(wallet.reserved)} {TICKER}</p>
           <p className="stat-hint">{wallet.reserved > 0 ? "Held in a payment waiting for a block" : "No payment pending"}</p>
         </div>
         <div className="stat">
           <p className="label">Maturing</p>
-          <p className="stat-value">{formatZka(wallet.immature)} ZKA</p>
+          <p className="stat-value">{formatZka(wallet.immature)} {TICKER}</p>
           <p className="stat-hint">Mined, not spendable yet</p>
         </div>
         <div className="stat">
           <p className="label">Max in one payment</p>
-          <p className="stat-value">{formatZka(wallet.maxSendable)} ZKA</p>
+          <p className="stat-value">{formatZka(wallet.maxSendable)} {TICKER}</p>
           <p className="stat-hint">After the network fee</p>
         </div>
       </div>
@@ -125,7 +126,7 @@ export function Overview({ go }: { go: (tab: Tab) => void }) {
           }
         >
           {recent.length === 0 ? (
-            <p className="empty">{wallet.inSync ? "No payments yet. Share your address to receive ZKA." : "Reading the chain… payments appear here."}</p>
+            <p className="empty">{wallet.inSync ? `No payments yet. Share your address to receive ${TICKER}.` : "Reading the chain… payments appear here."}</p>
           ) : (
             <MovementList items={recent} compact onOpen={setOpen} />
           )}
@@ -142,14 +143,14 @@ export function Overview({ go }: { go: (tab: Tab) => void }) {
           <div className="panel-body receive-mini">
             {wallet.published ? (
               <>
-                <Qr text={wallet.short} label="QR code of the short address" />
+                <Qr text={wallet.short} label={`QR code of the ${TERMS.address}`} />
                 <p className="mono">{wallet.short}</p>
                 <CopyButton text={wallet.short} label="Copy address" small />
               </>
             ) : (
               <>
-                <p className="hint center">The short address and its QR appear here once it is active. The full address works already.</p>
-                <CopyButton text={wallet.address} label="Copy full address" small />
+                <p className="hint center">{`The ${TERMS.address} and its QR appear here once it is active. The ${TERMS.full} works already.`}</p>
+                <CopyButton text={wallet.address} label={`Copy ${TERMS.full}`} small />
               </>
             )}
           </div>
