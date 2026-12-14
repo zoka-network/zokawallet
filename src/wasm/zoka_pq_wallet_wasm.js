@@ -630,6 +630,25 @@ export function tagMemo(tag, note) {
 }
 
 /**
+ * Cómo se llama la moneda en `network`: `ZOKA` en la mainnet, `ZKA` en las
+ * otras. Los montos son los mismos; cambia solo lo que se lee.
+ * @param {number} network
+ * @returns {string}
+ */
+export function ticker(network) {
+    let deferred1_0;
+    let deferred1_1;
+    try {
+        const ret = wasm.ticker(network);
+        deferred1_0 = ret[0];
+        deferred1_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred1_0, deferred1_1, 1);
+    }
+}
+
+/**
  * @param {string} phrase
  * @returns {boolean}
  */
@@ -638,6 +657,30 @@ export function validPhrase(phrase) {
     const len0 = WASM_VECTOR_LEN;
     const ret = wasm.validPhrase(ptr0, len0);
     return ret !== 0;
+}
+
+/**
+ * El texto del que sale el Zoka ID de `text` (`docs/ZOKA-ID.md`): en la
+ * mainnet la dirección entera, con su código de cliente; en las otras redes
+ * la corta. `""` si no es una dirección de `network`.
+ * @param {string} text
+ * @param {number} network
+ * @returns {string}
+ */
+export function zokaIdInput(text, network) {
+    let deferred3_0;
+    let deferred3_1;
+    try {
+        const val2 = +network;
+        const ptr0 = passStringToWasm0(text, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+        const len0 = WASM_VECTOR_LEN;
+        const ret = wasm.zokaIdInput(ptr0, len0, val2);
+        deferred3_0 = ret[0];
+        deferred3_1 = ret[1];
+        return getStringFromWasm0(ret[0], ret[1]);
+    } finally {
+        wasm.__wbindgen_free(deferred3_0, deferred3_1, 1);
+    }
 }
 function __wbg_get_imports() {
     const import0 = {
