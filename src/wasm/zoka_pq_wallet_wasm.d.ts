@@ -158,7 +158,20 @@ export function shortOf(full: string, network: number): string;
  */
 export function tagMemo(tag: string, note: string): string;
 
+/**
+ * Cómo se llama la moneda en `network`: `ZOKA` en la mainnet, `ZKA` en las
+ * otras. Los montos son los mismos; cambia solo lo que se lee.
+ */
+export function ticker(network: number): string;
+
 export function validPhrase(phrase: string): boolean;
+
+/**
+ * El texto del que sale el Zoka ID de `text` (`docs/ZOKA-ID.md`): en la
+ * mainnet la dirección entera, con su código de cliente; en las otras redes
+ * la corta. `""` si no es una dirección de `network`.
+ */
+export function zokaIdInput(text: string, network: number): string;
 
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
@@ -174,6 +187,7 @@ export interface InitOutput {
     readonly qrMatrix: (a: number, b: number) => [number, number, number, number];
     readonly shortOf: (a: number, b: number, c: number) => [number, number];
     readonly tagMemo: (a: number, b: number, c: number, d: number) => [number, number, number, number];
+    readonly ticker: (a: number) => [number, number];
     readonly validPhrase: (a: number, b: number) => number;
     readonly webwallet_addAddress: (a: number) => [number, number, number];
     readonly webwallet_addPage: (a: number, b: number, c: number) => [number, number, number];
@@ -196,6 +210,7 @@ export interface InitOutput {
     readonly webwallet_shortAddressAt: (a: number, b: number) => [number, number, number, number];
     readonly webwallet_status: (a: number) => [number, number];
     readonly webwallet_viewKey: (a: number) => [number, number, number, number];
+    readonly zokaIdInput: (a: number, b: number, c: number) => [number, number];
     readonly __wbindgen_exn_store: (a: number) => void;
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
