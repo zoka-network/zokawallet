@@ -213,7 +213,10 @@ try {
   await shot("03-home-first");
 
   step("reading the chain");
-  await until(`/Up to date/.test(document.querySelector(".status-line")?.textContent ?? "")`, 6 * 60_000, "the end of the first read");
+  // The public API hands out about one /scan2 page (100 blocks) a second to
+  // all its clients together: past 23,000 blocks a first read takes some
+  // 6 minutes, and longer when others read at the same time.
+  await until(`/Up to date/.test(document.querySelector(".status-line")?.textContent ?? "")`, 15 * 60_000, "the end of the first read");
   step(`read: ${await evaluate(`document.querySelector(".status-line").textContent`)}`);
   await sleep(1_500);
   await shot("04-overview");
@@ -298,7 +301,8 @@ try {
   for (const p of problems) console.log(`  ${p}`);
   process.exitCode = 1;
 } finally {
-  await send("Browser.close").catch(() => {});
+  // A Chrome that does not answer is killed below all the same.
+  await Promise.race([send("Browser.close"), sleep(5_000)]).catch(() => {});
   ws.close();
   stopAll();
 }
