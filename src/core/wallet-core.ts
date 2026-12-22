@@ -8,6 +8,7 @@
 import type * as WasmModule from "../wasm/zoka_pq_wallet_wasm.js";
 import {
   CHECKPOINT_EVERY_MS,
+  CHECKPOINT_GENESIS,
   KDF,
   MAINNET,
   MEMO_BYTES,
@@ -507,10 +508,22 @@ export class WalletCore {
     if (newer || this.now() - this.lastCheckpoint >= CHECKPOINT_EVERY_MS) {
       const checkpoint = await this.api.checkpoint(signal);
       if (!this.live(generation)) return;
-      if (checkpoint.trim() !== "null") this.wallet!.confirmCheckpoint(checkpoint);
+      if (checkpoint.trim() !== "null") this.confirmCheckpoint(checkpoint);
       this.lastCheckpoint = this.now();
     }
     await this.save(generation);
+  }
+
+  /**
+   * The signed checkpoint (the JSON of /checkpoint), verified and checked
+   * against what was read. On the mainnet it is verified over the block 1
+   * this build was made with (`CHECKPOINT_GENESIS`): one signed over another
+   * block 1 is refused, and a build without it accepts none. The testnet
+   * signs no genesis and confirms as it always did.
+   */
+  private confirmCheckpoint(checkpoint: string): boolean {
+    if (!MAINNET) return this.wallet!.confirmCheckpoint(checkpoint);
+    return this.wallet!.confirmCheckpointOnGenesis(checkpoint, CHECKPOINT_GENESIS ?? "");
   }
 
   /** The state read so far, sealed. Skipped when nothing new was read. */

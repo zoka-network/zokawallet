@@ -72,6 +72,33 @@ async function setup(node = new FakeNode(), factory = new IDBFactory(), now?: ()
   return { core, node, store, states, factory };
 }
 
+/** A checkpoint call the core made: over which block 1 (none on the testnet) and what came back. */
+type CheckpointCall = { genesis: string | null; held: boolean | "refused" };
+
+/** The real WebAssembly, with every checkpoint the core confirms recorded. */
+function recordingCheckpoints(): { wasm: typeof wasm; calls: CheckpointCall[] } {
+  const calls: CheckpointCall[] = [];
+  const record = (genesis: string | null, confirm: () => boolean): boolean => {
+    try {
+      const held = confirm();
+      calls.push({ genesis, held });
+      return held;
+    } catch (error) {
+      calls.push({ genesis, held: "refused" });
+      throw error;
+    }
+  };
+  class Recording extends wasm.WebWallet {
+    confirmCheckpoint(json: string): boolean {
+      return record(null, () => super.confirmCheckpoint(json));
+    }
+    confirmCheckpointOnGenesis(json: string, genesis: string): boolean {
+      return record(genesis, () => super.confirmCheckpointOnGenesis(json, genesis));
+    }
+  }
+  return { wasm: { ...wasm, WebWallet: Recording }, calls };
+}
+
 async function until(check: () => boolean, ms = 30_000) {
   const end = Date.now() + ms;
   while (!check()) {
@@ -419,6 +446,60 @@ describe("the wallet core", () => {
       await expect(core.resolve("zqtest22m1iDEYKpaemBFZMVj2k1SAzEV9BGL1uFXRZVABUrvAYuHQRbj")).rejects.toThrow(
         "not a Zoka Quantic Mainnet address",
       );
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it("confirms the testnet's checkpoints as before, with no genesis", async () => {
+    const { wasm: recording, calls } = recordingCheckpoints();
+    const node = new FakeNode();
+    node.checkpointJson = fixtureText("checkpoint-testnet-v3-29505.json");
+    const store = await VaultStore.open(new IDBFactory());
+    const states: CoreState[] = [];
+    const core = new WalletCore({ wasm: recording, api: node, store, emit: (state) => states.push(state) });
+    await core.init();
+    await core.create(PASSWORD, "Main", core.newPhrase());
+    await until(() => calls.length > 0 && states.at(-1)?.sync.state === "idle");
+    // The real checkpoint holds; the wallet has read nothing up to it yet.
+    expect(calls).toEqual([{ genesis: null, held: false }]);
+    expect(core.snapshot().wallet!.verified).toBe(0);
+    expect(states.some((state) => state.sync.state === "offline")).toBe(false);
+    core.lock();
+  });
+
+  it("on the mainnet, confirms each checkpoint over the build's block 1 and nothing else", async () => {
+    // A mainnet build, as a rehearsal makes it: its own block 1, given at
+    // build time (any case, spaces around it).
+    const genesis = "a1".repeat(32);
+    vi.resetModules();
+    vi.stubEnv("VITE_ZOKA_NETWORK", "mainnet");
+    vi.stubEnv("VITE_ZOKA_API", "https://api.example.test");
+    vi.stubEnv("VITE_ZOKA_EXPLORER", "https://scan.example.test");
+    vi.stubEnv("VITE_ZOKA_CHECKPOINT_GENESIS", ` ${genesis.toUpperCase()} `);
+    try {
+      const { WalletCore: MainnetCore } = await import("./wallet-core");
+      const { wasm: recording, calls } = recordingCheckpoints();
+      const node = new FakeNode();
+      // A checkpoint with the mainnet's id. The WebAssembly has no mainnet
+      // authority before the key ceremony, so nothing holds yet; what
+      // matters is what the page asks it to check.
+      const relabeled = JSON.parse(fixtureText("checkpoint-testnet-v3-29505.json")) as { chain_id: string };
+      relabeled.chain_id = "zoka-quantic-mainnet";
+      node.checkpointJson = JSON.stringify(relabeled);
+      const store = await VaultStore.open(new IDBFactory());
+      const states: CoreState[] = [];
+      const core = new MainnetCore({ wasm: recording, api: node, store, emit: (state) => states.push(state) });
+      await core.init();
+      await core.create(PASSWORD, "Main", core.newPhrase());
+      await until(() => calls.length > 0 && states.at(-1)?.sync.state === "offline");
+      // Over the build's block 1 only: never without it, never the node's
+      // tip hash or anything else the server says.
+      expect(calls).toEqual([{ genesis, held: "refused" }]);
+      expect(states.at(-1)?.sync.error).toBeTruthy();
+      expect(core.snapshot().wallet!.verified).toBe(0);
+      core.lock();
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();
