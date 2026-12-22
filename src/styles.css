@@ -12,8 +12,8 @@
 :root {
   --bg: #000;
   --panel: linear-gradient(145deg, #ffffff0b, #ffffff02 60%);
-  --raise: #0b090c;
-  --dialog: #070608;
+  --raise: #0b0b0c;
+  --dialog: #070708;
   --line: #303034;
   --line-soft: #1d1d20;
   --line-input: #3a3a40;
@@ -200,9 +200,9 @@ a:hover { color: #ffffff; text-decoration: underline; text-underline-offset: 4px
 .facts dt:last-of-type, .facts dd:last-of-type { border-bottom: 0; }
 .facts .total { font-size: 20px; font-weight: 300; letter-spacing: -.02em; color: var(--text); }
 .facts.flush dt, .facts.flush dd { padding-left: 0; }
-.note { padding: 18px 20px; border: 1px solid #363039; background: #f4f4f505; font-size: 13px; line-height: 1.7; color: #c4c4cc; }
+.note { padding: 18px 20px; border: 1px solid #36363b; background: #f4f4f505; font-size: 13px; line-height: 1.7; color: #c4c4cc; }
 .note strong { color: #f4f4f5; font-weight: 500; }
-.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--line-input); font-family: var(--mono); font-size: 9px; letter-spacing: .1em; text-transform: uppercase; color: #c9bfcd; white-space: nowrap; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border: 1px solid var(--line-input); font-family: var(--mono); font-size: 9px; letter-spacing: .1em; text-transform: uppercase; color: #c9c9d0; white-space: nowrap; }
 .chip.pink { border-color: #f4f4f560; color: var(--accent); }
 .chip.amber { border-color: #e3b55c60; color: var(--amber); }
 .chip.green { border-color: #9ad8b460; color: var(--green); }
