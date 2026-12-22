@@ -143,6 +143,33 @@ export class WebWallet {
         return ret >>> 0;
     }
     /**
+     * [`WebWallet::confirm_checkpoint`] en un ensayo de la mainnet antes de su
+     * génesis: sus checkpoints firman el hash de su bloque 1, que la página
+     * pasa en `genesis` (el que lee de la cadena). Con el génesis compilado
+     * vale ese y `genesis` no cambia nada; la testnet no lo usa.
+     * @param {string} json
+     * @param {string} genesis
+     * @returns {boolean}
+     */
+    confirmCheckpointOnGenesis(json, genesis) {
+        let ptr0, len0, ptr1, len1;
+        try {
+            ptr0 = passStringToWasm0(json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(genesis, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.webwallet_confirmCheckpointOnGenesis(this.__wbg_ptr, ptr0, len0, ptr1, len1);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] !== 0;
+    }
+    /**
      * Verifica la firma del checkpoint (el JSON de `/checkpoint`) y confirma
      * lo leído contra él. `true` si esa altura ya se leyó.
      * @param {string} json

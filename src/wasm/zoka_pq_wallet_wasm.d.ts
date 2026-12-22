@@ -41,6 +41,13 @@ export class WebWallet {
      */
     addresses(): number;
     /**
+     * [`WebWallet::confirm_checkpoint`] en un ensayo de la mainnet antes de su
+     * génesis: sus checkpoints firman el hash de su bloque 1, que la página
+     * pasa en `genesis` (el que lee de la cadena). Con el génesis compilado
+     * vale ese y `genesis` no cambia nada; la testnet no lo usa.
+     */
+    confirmCheckpointOnGenesis(json: string, genesis: string): boolean;
+    /**
      * Verifica la firma del checkpoint (el JSON de `/checkpoint`) y confirma
      * lo leído contra él. `true` si esa altura ya se leyó.
      */
@@ -197,6 +204,7 @@ export interface InitOutput {
     readonly webwallet_addressRecordAt: (a: number, b: number) => [number, number, number, number];
     readonly webwallet_addresses: (a: number) => number;
     readonly webwallet_confirmCheckpoint: (a: number, b: number, c: number) => [number, number, number];
+    readonly webwallet_confirmCheckpointOnGenesis: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly webwallet_encodeState: (a: number) => [number, number, number, number];
     readonly webwallet_inSync: (a: number) => number;
     readonly webwallet_incomingViewKey: (a: number) => [number, number, number, number];
