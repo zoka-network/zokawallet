@@ -1,6 +1,8 @@
 /* Zoka Web Wallet: the ZokaScan and zoka.network look. Black, hairline
    borders and square corners, light Inter for figures, JetBrains Mono for
-   labels and buttons, the Quantic pink for what is alive or pressable.
+   labels and buttons. As on zoka.network, the main button is white and the
+   Quantic pink stays in small things: what is live, the current section,
+   links and focus. Titles and labels are white and grey.
    Desktop first: a top bar like ZokaScan's and a panel of cards. Below 900 px
    the bar takes a second row for the sections and the cards stack. */
 
@@ -54,7 +56,7 @@ a:hover { color: #ffe1f1; text-decoration: underline; text-underline-offset: 4px
 ::selection { background: #f2abd055; }
 
 /* Type */
-.eyebrow { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--pink); }
+.eyebrow { font-family: var(--mono); font-size: 10px; letter-spacing: .22em; text-transform: uppercase; color: #a1a1a8; }
 .label { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--label); }
 .mono { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
 .muted { color: var(--muted); }
@@ -82,7 +84,7 @@ a:hover { color: #ffe1f1; text-decoration: underline; text-underline-offset: 4px
 .brand { display: flex; align-items: baseline; gap: 14px; white-space: nowrap; color: inherit; }
 .brand:hover { text-decoration: none; }
 .brand-name { font-family: var(--mono); font-size: 12px; letter-spacing: .42em; color: #ececef; transition: color .2s; }
-.brand:hover .brand-name { color: var(--pink); }
+.brand:hover .brand-name { color: #fff; }
 .brand-net { font-family: var(--mono); font-size: 9px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .sections { display: flex; align-items: center; gap: 26px; }
 .section-link { position: relative; display: inline-flex; align-items: center; height: 76px; font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: #a49aa8; white-space: nowrap; transition: color .2s; }
@@ -141,8 +143,10 @@ a:hover { color: #ffe1f1; text-decoration: underline; text-underline-offset: 4px
 .btn:hover:not(:disabled) { border-color: var(--pink); color: var(--pink); text-decoration: none; }
 .btn:disabled { opacity: .4; }
 .btn svg { width: 16px; height: 16px; }
-.btn.primary { background: var(--pink); border-color: var(--pink); color: var(--pink-ink); }
-.btn.primary:hover:not(:disabled) { background: var(--pink-hover); border-color: var(--pink-hover); color: var(--pink-ink); }
+/* The main button is zoka.network's: white, with a soft light under it. */
+.btn.primary { background: #fafafa; border-color: #fafafa; color: #0a0a0b; box-shadow: 0 10px 40px #ffffff1a; }
+.btn.primary:hover:not(:disabled) { background: #fff; border-color: #fff; color: #0a0a0b; box-shadow: 0 0 40px #ffffff30; }
+.btn.primary:disabled { box-shadow: none; }
 .btn.danger { border-color: #f08a8a55; color: var(--red); }
 .btn.danger:hover:not(:disabled) { border-color: var(--red); color: var(--red); background: #f08a8a0a; }
 .btn.block { width: 100%; }
@@ -209,7 +213,9 @@ a:hover { color: #ffe1f1; text-decoration: underline; text-underline-offset: 4px
 .banner.amber { border-color: #4a3b2a; background: #e3b55c08; color: #e2cfa9; }
 .banner svg { width: 18px; height: 18px; margin-top: 2px; flex-shrink: 0; }
 .banner .row { margin-top: 12px; }
-.notice { padding: 15px 18px; border: 1px solid #4a3b2a; background: #e3b55c08; font-size: 12px; line-height: 1.65; color: #d9c7a8; }
+/* zoka.network's notice: a pink dot, a hairline and a breath of pink. */
+.notice { display: flex; gap: 12px; align-items: flex-start; padding: 15px 18px; border: 1px solid #363039; background: #f2abd005; font-size: 12px; line-height: 1.65; color: #c2bbc7; }
+.notice::before { content: ""; width: 6px; height: 6px; margin-top: 7px; border-radius: 50%; background: var(--pink); flex-shrink: 0; }
 
 /* Overview */
 .overview-grid { margin-top: 34px; display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); gap: 24px; align-items: start; }
@@ -278,7 +284,7 @@ a:hover { color: #ffe1f1; text-decoration: underline; text-underline-offset: 4px
 .auth-more { grid-area: more; }
 .auth > .panel { grid-area: panel; }
 .auth-intro .title { margin-top: 14px; font-size: clamp(34px, 4.6vw, 58px); font-weight: 300; letter-spacing: -.045em; line-height: 1.05; color: var(--text); }
-.auth-intro .title em { font-style: normal; color: var(--pink); }
+.auth-intro .title em { font-style: normal; }
 .auth-facts { margin-top: 36px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .auth-facts .stat-value { font-size: 21px; }
 .auth-more .notice { margin-top: 22px; max-width: 720px; }
@@ -351,6 +357,8 @@ a:hover { color: #ffe1f1; text-decoration: underline; text-underline-offset: 4px
 /* Phones and small tablets: the sections take a second row of the bar */
 @media (max-width: 899px) {
   :root { --gutter: 20px; }
+  /* The brand as zoka.network draws it on a phone. */
+  .brand-name { font-size: 10px; letter-spacing: .32em; }
   .site-nav { height: 60px; gap: 12px; flex-wrap: wrap; }
   .site-nav.has-sections { height: auto; padding-top: 0; }
   .site-nav.has-sections .brand { height: 60px; align-items: center; }
@@ -359,6 +367,7 @@ a:hover { color: #ffe1f1; text-decoration: underline; text-underline-offset: 4px
   .sections::-webkit-scrollbar { display: none; }
   .section-link { height: 46px; padding: 0 2px; letter-spacing: .1em; }
   .bar-links { gap: 16px; }
+  .site-nav:not(.has-sections) { flex-wrap: nowrap; }
   .wallet-button { max-width: 150px; height: 36px; }
   .page-head { padding-top: 32px; }
   .page-actions .btn { flex: 1; }
@@ -397,6 +406,7 @@ a:hover { color: #ffe1f1; text-decoration: underline; text-underline-offset: 4px
   .stats.money .stat-hint { grid-area: hint; margin-top: 0; }
 }
 @media (max-width: 380px) {
+  .bar-links { gap: 12px; letter-spacing: .08em; }
   .words { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stats { grid-template-columns: minmax(0, 1fr); }
   .section-link { font-size: 9px; letter-spacing: .06em; }
