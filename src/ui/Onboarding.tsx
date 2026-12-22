@@ -271,7 +271,7 @@ function AuthPage({
         <section className="panel" aria-label={step ? `Step ${step.at} of ${step.of}: ${step.name}` : label}>
           <div className="panel-head">
             <span className="label">{step ? `Step ${step.at} of ${step.of}` : label}</span>
-            {step && <span className="label" style={{ color: "var(--pink)" }}>{step.name}</span>}
+            {step && <span className="label" style={{ color: "var(--accent)" }}>{step.name}</span>}
           </div>
           {step && (
             <div className="steps" aria-hidden="true" style={{ paddingTop: 14 }}>
