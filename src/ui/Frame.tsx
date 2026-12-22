@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { DISCORD, EXPLORER, GITHUB, NETWORK_NAME, SITE, SOURCE, X } from "../config";
+import { DISCORD, EXPLORER, FAUCET, GITHUB, NETWORK_NAME, POOL, SITE, SOURCE, X } from "../config";
 
 // The bar at the top and the footer, as in ZokaScan.
 
@@ -64,6 +64,12 @@ export function SiteFooter() {
           </a>
           <a href={EXPLORER} target="_blank" rel="noopener noreferrer">
             ZokaScan ↗
+          </a>
+          <a href={POOL} target="_blank" rel="noopener noreferrer">
+            Mining pool ↗
+          </a>
+          <a href={FAUCET} target="_blank" rel="noopener noreferrer">
+            Faucet ↗
           </a>
           <a href={SOURCE} target="_blank" rel="noopener noreferrer">
             Source code ↗

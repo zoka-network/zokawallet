@@ -277,6 +277,19 @@ describe("the wallet's pages", () => {
     check();
   });
 
+  it("links the testnet's other sites in the footer", async () => {
+    renderApp(base("locked"));
+    await screen.findByRole("button", { name: "Unlock" });
+    const footer = screen.getByRole("contentinfo");
+    const expected = {
+      "zoka.network ↗": "https://zoka.network",
+      "ZokaScan ↗": "https://zokascan.cc",
+      "Mining pool ↗": "https://testnet-pool.zoka.network",
+      "Faucet ↗": "https://faucet.zoka.network",
+    };
+    for (const [name, href] of Object.entries(expected)) expect(within(footer).getByRole("link", { name })).toHaveAttribute("href", href);
+  });
+
   it("locks from Settings", async () => {
     const fake = renderApp(base("open", openWallet()));
     fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
