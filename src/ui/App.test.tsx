@@ -84,7 +84,7 @@ function fakeClient(initial: CoreState) {
     changePassword: async () => undefined,
     resolve: async (text) => {
       if (!text.startsWith("zqtest2")) throw new Error("That is not a Zoka Quantic Testnet address");
-      return { full: "zqtest2" + "B".repeat(1700), short: text };
+      return { full: "zqtest2" + "B".repeat(1700), short: text, shown: text, idInput: text };
     },
     quote: async (amount) => (amount > 10_000_000_000_000n ? { enough: false, reason: "not enough ZKA" } : { enough: true, fee_atoms: 100, inputs: 1 }),
     send: async () => ({ txid: "ab".repeat(32), amount_atoms: 1_500_000, fee_atoms: 100, expiry: 4457, delivered: true }),

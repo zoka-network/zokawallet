@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { EXPLORER } from "../config";
+import { EXPLORER, TICKER } from "../config";
 import type { Movement } from "../core/wallet-core";
 import { formatZka } from "../lib/amount";
 import { CopyButton, Dialog, Icon, PageHead, Panel } from "./components";
@@ -35,7 +35,7 @@ export function MovementList({ items, compact = false, onOpen }: { items: Moveme
                 <span className="mv-when">{timeAgo(m.timestamp)}</span>
                 <span className={`mv-amount${out ? " out" : ""}`}>
                   {out ? "−" : "+"}
-                  {formatZka(m.amount_atoms)} ZKA
+                  {formatZka(m.amount_atoms)} {TICKER}
                 </span>
               </button>
             </li>
@@ -54,7 +54,7 @@ export function MovementDialog({ movement, onClose }: { movement: Movement; onCl
         {out ? "−" : "+"}
         {formatZka(movement.amount_atoms)}
         <span className="unit" style={{ fontSize: 13, verticalAlign: "middle" }}>
-          ZKA
+          {TICKER}
         </span>
       </p>
       <dl className="facts flush">
@@ -67,7 +67,7 @@ export function MovementDialog({ movement, onClose }: { movement: Movement; onCl
         {out && (
           <>
             <dt>Network fee</dt>
-            <dd>{formatZka(movement.fee_atoms)} ZKA</dd>
+            <dd>{formatZka(movement.fee_atoms)} {TICKER}</dd>
           </>
         )}
         {movement.memo && (
