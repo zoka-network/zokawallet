@@ -1,4 +1,4 @@
-import { ATOMS, DECIMALS, MAX_SUPPLY_ATOMS } from "../config";
+import { ATOMS, DECIMALS, MAX_SUPPLY_ATOMS, TICKER } from "../config";
 
 // Amounts are atoms in a bigint: never a float, so 0.1 + 0.2 stays exact.
 
@@ -15,7 +15,7 @@ export function formatZka(atoms: bigint | number | string, minDecimals = 2): str
   return `${negative ? "-" : ""}${whole}${fraction ? `.${fraction}` : ""}`;
 }
 
-/** What a person typed, in ZKA, as atoms. Commas and spaces are ignored. */
+/** What a person typed, in coins (ZKA or ZOKA), as atoms. Commas and spaces are ignored. */
 export function parseZka(text: string): bigint {
   const clean = text.trim().replace(/[\s,]/g, "");
   if (!clean) throw new AmountError("Enter an amount");
@@ -23,11 +23,11 @@ export function parseZka(text: string): bigint {
   if (!match || (!match[1] && !match[2])) throw new AmountError("That is not an amount");
   const [, whole = "", fraction = ""] = match;
   if (fraction.length > DECIMALS) {
-    throw new AmountError(`ZKA has ${DECIMALS} decimals at most`);
+    throw new AmountError(`${TICKER} has ${DECIMALS} decimals at most`);
   }
   const atoms = BigInt(whole || "0") * ATOMS + BigInt(fraction.padEnd(DECIMALS, "0") || "0");
   if (atoms <= 0n) throw new AmountError("The amount must be more than zero");
-  if (atoms > MAX_SUPPLY_ATOMS) throw new AmountError("That is more ZKA than will ever exist");
+  if (atoms > MAX_SUPPLY_ATOMS) throw new AmountError(`That is more ${TICKER} than will ever exist`);
   return atoms;
 }
 

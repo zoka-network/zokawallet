@@ -64,10 +64,10 @@ class FakeNode implements Api {
   }
 }
 
-async function setup(node = new FakeNode(), factory = new IDBFactory()) {
+async function setup(node = new FakeNode(), factory = new IDBFactory(), now?: () => number) {
   const store = await VaultStore.open(factory);
   const states: CoreState[] = [];
-  const core = new WalletCore({ wasm, api: node, store, emit: (state) => states.push(state) });
+  const core = new WalletCore({ wasm, api: node, store, emit: (state) => states.push(state), now });
   await core.init();
   return { core, node, store, states, factory };
 }
@@ -233,6 +233,39 @@ describe("the wallet core", () => {
     core.lock();
   });
 
+  // Decided on 10/12: a full directory drops the entry nobody used for the
+  // longest time, so an open wallet notes its address again after a week.
+  it("notes its address again after a week: a lookup if kept, a stamp if dropped", async () => {
+    const week = 7 * 24 * 60 * 60_000;
+    let clock = Date.now();
+    const { core, node, states } = await setup(new FakeNode(), new IDBFactory(), () => clock);
+    const state = await core.create(PASSWORD, "Main", core.newPhrase());
+    const short = state.wallet!.short;
+    await until(() => node.published.length === 1 && states.at(-1)?.wallet?.published === true);
+    node.directory.set(short, JSON.parse(node.published[0]!).address);
+    const lookups = () => node.calls.filter((call) => call === `resolve:${short}`).length;
+    const first = lookups();
+
+    // Within the week: nothing.
+    core.refresh();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(lookups()).toBe(first);
+
+    // A week later the node still has it: one lookup, no new record.
+    clock += week;
+    core.refresh();
+    await until(() => lookups() === first + 1 && states.at(-1)?.wallet?.publishing === false);
+    expect(node.published).toHaveLength(1);
+
+    // Another week, and a full node had dropped it: noted again.
+    node.directory.delete(short);
+    clock += week;
+    core.refresh();
+    await until(() => node.published.length === 2);
+    expect(wasm.shortOf(JSON.parse(node.published[1]!).address, 2)).toBe(short);
+    core.lock();
+  });
+
   it("does not stamp an address a node already knows", async () => {
     const node = new FakeNode();
     const phrase = loadWasm().newPhrase();
@@ -315,8 +348,8 @@ describe("the wallet core", () => {
     node.directory.set(short, eve.address());
     await expect(core.resolve(short)).rejects.toThrow("does not match");
     node.directory.set(short, bob.address());
-    expect(await core.resolve(`zoka:${short}?amount=2.5`)).toEqual({ full: bob.address(), short, amount: "2.5" });
-    expect(await core.resolve(bob.address())).toEqual({ full: bob.address(), short });
+    expect(await core.resolve(`zoka:${short}?amount=2.5`)).toEqual({ full: bob.address(), short, shown: short, idInput: short, amount: "2.5" });
+    expect(await core.resolve(bob.address())).toEqual({ full: bob.address(), short, shown: short, idInput: short });
     await expect(core.resolve("zqtest2nothing")).rejects.toThrow("not a Zoka Quantic Testnet address");
     bob.free();
     eve.free();
@@ -348,7 +381,7 @@ describe("the wallet core", () => {
     node.directory.set(short, eve.address());
     await expect(core.resolve(integrated)).rejects.toThrow("does not match");
     node.directory.set(short, exchange.address());
-    expect(await core.resolve(`zoka:${integrated}?amount=3`)).toEqual({ full: exchange.address(), short, tag: "42", amount: "3" });
+    expect(await core.resolve(`zoka:${integrated}?amount=3`)).toEqual({ full: exchange.address(), short, shown: short, idInput: short, tag: "42", amount: "3" });
 
     // The code takes room from the note: 512 bytes in all.
     const room = 512 - "zoka-tag:42\n".length;
@@ -356,6 +389,40 @@ describe("the wallet core", () => {
     exchange.free();
     eve.free();
     core.lock();
+  });
+
+  it("on the mainnet, shows the address as given and makes its Zoka ID with the code", async () => {
+    // A mainnet build: the network is fixed when the site is built.
+    vi.resetModules();
+    vi.stubEnv("VITE_ZOKA_NETWORK", "mainnet");
+    vi.stubEnv("VITE_ZOKA_API", "https://api.example.test");
+    vi.stubEnv("VITE_ZOKA_EXPLORER", "https://scan.example.test");
+    try {
+      const { WalletCore: MainnetCore } = await import("./wallet-core");
+      // The node's fixed mainnet vector (zoka-pq-pool, integrated.rs): seed 2.
+      const seed2 = "acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount doctor acoustic avoid letter advice cage absurd amount exchange";
+      const plain = "ZQ2ywrjCmqnKp8qSKRny1NtswTYki31scU9nqPJCKZuvzHvpP4AHbwYzSNheS9c";
+      const coded = "ZQ2ywrjCmqnKp8qSKRny1NtswTYki31scU9nqPJCKZuvzHvpP4AHbwYzX6arr8v";
+      const exchange = new wasm.WebWallet(seed2, 1, new Uint8Array());
+      expect(exchange.shortAddress()).toBe(plain);
+      expect(exchange.address().startsWith("ZQKEY")).toBe(true);
+
+      const node = new FakeNode();
+      const store = await VaultStore.open(new IDBFactory());
+      const core = new MainnetCore({ wasm, api: node, store, emit: () => undefined });
+      await core.init();
+      node.directory.set(plain, exchange.address());
+      expect(await core.resolve(coded)).toEqual({ full: exchange.address(), short: plain, shown: coded, idInput: coded, tag: "42" });
+      expect(await core.resolve(plain)).toEqual({ full: exchange.address(), short: plain, shown: plain, idInput: plain });
+      expect(await core.resolve(exchange.address())).toEqual({ full: exchange.address(), short: plain, shown: plain, idInput: plain });
+      // A testnet address is not one of this network's.
+      await expect(core.resolve("zqtest22m1iDEYKpaemBFZMVj2k1SAzEV9BGL1uFXRZVABUrvAYuHQRbj")).rejects.toThrow(
+        "not a Zoka Quantic Mainnet address",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
   });
 
   it("says why an empty wallet cannot pay", async () => {

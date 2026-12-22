@@ -46,6 +46,8 @@ export interface WalletSecret {
   addresses?: number;
   /** The extra addresses whose short form resolves at the public node. */
   publishedExtra?: number[];
+  /** When its addresses were last noted at the public node (ms); a week later they are noted again. */
+  publishedAt?: number;
 }
 
 export class VaultError extends Error {}

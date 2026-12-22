@@ -71,6 +71,33 @@ wasm-pack build --release --target web --out-dir pkg --no-pack
 
 Then run `npm run update-wasm -- <node repository>` here.
 
+## The mainnet wallet (ready, not published)
+
+One site per network: the network is fixed when the site is built
+(`docs/HOJA-MAINNET.md` of the node repository, D3). Without variables the
+build is the testnet wallet, as today. The mainnet one needs its node's API and
+its explorer, and refuses to build without them:
+
+```sh
+VITE_ZOKA_NETWORK=mainnet \
+VITE_ZOKA_API=https://<mainnet API> \
+VITE_ZOKA_EXPLORER=https://<mainnet explorer> \
+npm run build
+```
+
+What changes on the mainnet:
+
+- The coin is **ZOKA** (`TICKER`, the same as the WebAssembly's `ticker(1)`).
+- There is one address, `ZQ…`, always 63 characters. An exchange's deposit
+  address looks the same, with its customer code inside. The long form behind
+  it is the "full payment key", shown only on request.
+- The Zoka ID covers the whole address, customer code included
+  (`zokaIdInput`), so a changed code changes the ID.
+- `dist/_headers` lets the page reach that API instead of `api.zokascan.cc`.
+
+`src/lib/network.test.ts` and the mainnet test in `wallet-core.test.ts` check
+it against the node's fixed vectors.
+
 ## Claves de vista (rama sin publicar)
 
 En Settings → View keys, la billetera deriva automáticamente la clave de
