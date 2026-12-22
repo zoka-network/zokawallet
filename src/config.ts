@@ -5,6 +5,9 @@ export const API = "https://api.zokascan.cc";
 export const EXPLORER = "https://zokascan.cc";
 export const SITE = "https://zoka.network";
 export const SOURCE = "https://github.com/zoka-network/zokawallet";
+// The testnet's other public sites, in the order of zoka.network's Ecosystem menu.
+export const POOL = "https://testnet-pool.zoka.network";
+export const FAUCET = "https://faucet.zoka.network";
 // The same networks, in the same order, as the footer of zoka.network.
 export const GITHUB = "https://github.com/zoka-network";
 export const X = "https://x.com/zokanetwork";
