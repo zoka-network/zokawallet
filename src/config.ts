@@ -2,8 +2,9 @@
 //
 // One site per network (docs/HOJA-MAINNET.md, D3): the network is fixed when
 // the site is built. `VITE_ZOKA_NETWORK=mainnet` builds the mainnet wallet,
-// which also needs `VITE_ZOKA_API` and `VITE_ZOKA_EXPLORER` (vite.config.ts
-// refuses the build without them); anything else builds the testnet one.
+// which also needs `VITE_ZOKA_API`, `VITE_ZOKA_EXPLORER` and
+// `VITE_ZOKA_CHECKPOINT_GENESIS` (vite.config.ts refuses the build without
+// them); anything else builds the testnet one.
 
 /** Whether this build follows Zoka Quantic Mainnet. */
 export const MAINNET = import.meta.env.VITE_ZOKA_NETWORK === "mainnet";
@@ -23,6 +24,24 @@ export const FAUCET = "https://faucet.zoka.network";
 export const GITHUB = "https://github.com/zoka-network";
 export const X = "https://x.com/zokanetwork";
 export const DISCORD = "https://discord.gg/uZRPcNb3m7";
+
+/**
+ * The block 1 the mainnet's checkpoints sign (64 hex, `VITE_ZOKA_CHECKPOINT_GENESIS`;
+ * vite.config.ts refuses a mainnet build without it). Each checkpoint is
+ * confirmed over it (`confirmCheckpointOnGenesis`), so one signed for a
+ * rehearsal or any other chain with the same id never holds here. It comes
+ * with the build, never from the node: a server that served another chain
+ * could give that chain's block 1 too. Once the WebAssembly has the genesis
+ * compiled in, that one counts and this changes nothing. The testnet signs no
+ * genesis: null, and its checkpoints are confirmed as always.
+ */
+export const CHECKPOINT_GENESIS: string | null = MAINNET ? blockHash(import.meta.env.VITE_ZOKA_CHECKPOINT_GENESIS) : null;
+
+/** A block hash as the node writes it (64 lowercase hex), or null. */
+function blockHash(value: string | undefined): string | null {
+  const hash = (value ?? "").trim().toLowerCase();
+  return /^[0-9a-f]{64}$/.test(hash) ? hash : null;
+}
 
 /** The pool's network byte: 1 mainnet, 2 testnet. */
 export const NETWORK = MAINNET ? 1 : 2;

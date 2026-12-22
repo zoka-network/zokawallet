@@ -3,7 +3,7 @@
 // coin's symbol and the input of a Zoka ID (docs/ZOKA-ID.md of the node
 // repository).
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { loadWasm } from "../test/wasm";
+import { fixtureText, loadWasm } from "../test/wasm";
 
 // The fixed vectors of zoka-pq-pool (integrated.rs, mod vector).
 const MAINNET = "ZQ2ywrjCmqnKp8qSKRny1NtswTYki31scU9nqPJCKZuvzHvpP4AHbwYzSNheS9c";
@@ -61,5 +61,48 @@ describe("network of the build", () => {
     expect(wasm.zokaIdInput(TAG_42, 2)).toBe(SHORT);
     expect(wasm.zokaIdInput(SHORT, 2)).toBe(SHORT);
     expect(wasm.zokaIdInput("nonsense", 1)).toBe("");
+  });
+
+  it("takes the block 1 the mainnet's checkpoints sign from the build, and none on the testnet", async () => {
+    const genesis = "ab".repeat(32);
+    vi.stubEnv("VITE_ZOKA_CHECKPOINT_GENESIS", genesis);
+    expect((await config()).CHECKPOINT_GENESIS).toBeNull();
+
+    vi.stubEnv("VITE_ZOKA_NETWORK", "mainnet");
+    vi.stubEnv("VITE_ZOKA_API", "https://api.example.test");
+    vi.stubEnv("VITE_ZOKA_EXPLORER", "https://scan.example.test");
+    vi.stubEnv("VITE_ZOKA_CHECKPOINT_GENESIS", ` ${genesis.toUpperCase()}\n`);
+    expect((await config()).CHECKPOINT_GENESIS).toBe(genesis);
+    // Anything but a block hash is no genesis: then no checkpoint holds.
+    for (const bad of ["", "ab".repeat(31), "zz".repeat(32), "ab".repeat(33), `0x${"ab".repeat(31)}`]) {
+      vi.stubEnv("VITE_ZOKA_CHECKPOINT_GENESIS", bad);
+      expect((await config()).CHECKPOINT_GENESIS).toBeNull();
+    }
+  });
+
+  it("verifies a testnet checkpoint as before, with or without a block 1", () => {
+    const wasm = loadWasm();
+    // A real checkpoint of the v3 testnet (api.zokascan.cc, 22/12/2026).
+    const real = fixtureText("checkpoint-testnet-v3-29505.json");
+    const genesis = "ab".repeat(32);
+    const testnet = new wasm.WebWallet(wasm.newPhrase(), 2, new Uint8Array());
+    // The signature holds; a wallet that has read nothing cannot tell more.
+    expect(testnet.confirmCheckpoint(real)).toBe(false);
+    // The testnet signs no genesis: one given changes nothing.
+    expect(testnet.confirmCheckpointOnGenesis(real, genesis)).toBe(false);
+    const changed = JSON.stringify({ ...JSON.parse(real), block_hash: "00".repeat(32) });
+    expect(() => testnet.confirmCheckpoint(changed)).toThrow();
+    expect(() => testnet.confirmCheckpointOnGenesis(changed, genesis)).toThrow();
+
+    // A mainnet wallet takes no testnet checkpoint. Relabeled, it does not
+    // hold either: the mainnet authority has no keys before the ceremony,
+    // and its checkpoints sign a block 1 the testnet's never did.
+    const mainnet = new wasm.WebWallet(wasm.newPhrase(), 1, new Uint8Array());
+    expect(() => mainnet.confirmCheckpointOnGenesis(real, genesis)).toThrow("another chain");
+    const relabeled = JSON.stringify({ ...JSON.parse(real), chain_id: "zoka-quantic-mainnet" });
+    expect(() => mainnet.confirmCheckpointOnGenesis(relabeled, genesis)).toThrow();
+    expect(() => mainnet.confirmCheckpoint(relabeled)).toThrow();
+    testnet.free();
+    mainnet.free();
   });
 });

@@ -75,13 +75,14 @@ Then run `npm run update-wasm -- <node repository>` here.
 
 One site per network: the network is fixed when the site is built
 (`docs/HOJA-MAINNET.md` of the node repository, D3). Without variables the
-build is the testnet wallet, as today. The mainnet one needs its node's API and
-its explorer, and refuses to build without them:
+build is the testnet wallet, as today. The mainnet one needs its node's API,
+its explorer and the hash of its block 1, and refuses to build without them:
 
 ```sh
 VITE_ZOKA_NETWORK=mainnet \
 VITE_ZOKA_API=https://<mainnet API> \
 VITE_ZOKA_EXPLORER=https://<mainnet explorer> \
+VITE_ZOKA_CHECKPOINT_GENESIS=<64-hex hash of block 1> \
 npm run build
 ```
 
@@ -94,6 +95,13 @@ What changes on the mainnet:
 - The Zoka ID covers the whole address, customer code included
   (`zokaIdInput`), so a changed code changes the ID.
 - `dist/_headers` lets the page reach that API instead of `api.zokascan.cc`.
+- Each checkpoint is confirmed over the block 1 given at build time
+  (`confirmCheckpointOnGenesis`, node 5.5.0): the mainnet's checkpoints sign
+  `chain_id | genesis | height | hash`, so one signed for a rehearsal, or for
+  any other chain with the same id, never holds here. The hash comes with the
+  build, never from the node. A rehearsal builds with its own block 1; once
+  the WebAssembly has the mainnet's genesis compiled in, that one counts. The
+  testnet signs no genesis and confirms its checkpoints as before.
 
 `src/lib/network.test.ts` and the mainnet test in `wallet-core.test.ts` check
 it against the node's fixed vectors.

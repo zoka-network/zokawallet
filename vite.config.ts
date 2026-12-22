@@ -12,7 +12,9 @@ const TESTNET_API = "https://api.zokascan.cc";
  * A mainnet build (VITE_ZOKA_NETWORK=mainnet) needs its own API and explorer,
  * given at build time: there is no default to fall back to, so a forgotten
  * variable stops the build instead of shipping a wallet pointed at the
- * testnet. Its _headers let the page reach that API instead of the testnet's.
+ * testnet. It also needs the hash of the block 1 its checkpoints sign
+ * (VITE_ZOKA_CHECKPOINT_GENESIS). Its _headers let the page reach that API
+ * instead of the testnet's.
  */
 function network(mode: string): Plugin {
   const env = loadEnv(mode, process.cwd(), "VITE_ZOKA_");
@@ -28,6 +30,12 @@ function network(mode: string): Plugin {
         if (!/^https:\/\/[a-z0-9.-]+(:\d+)?(\/.*)?$/i.test(value.trim())) {
           throw new Error(`A mainnet build needs ${name}=https://… (got "${value}")`);
         }
+      }
+      // The block 1 its checkpoints sign: a rehearsal's own, or the
+      // mainnet's once it is fixed. Without it no checkpoint would hold.
+      const genesis = (env.VITE_ZOKA_CHECKPOINT_GENESIS ?? "").trim();
+      if (!/^[0-9a-f]{64}$/i.test(genesis)) {
+        throw new Error(`A mainnet build needs VITE_ZOKA_CHECKPOINT_GENESIS=<the 64-hex hash of block 1> (got "${genesis}")`);
       }
     },
     writeBundle(options) {

@@ -7,6 +7,11 @@ interface ImportMetaEnv {
   readonly VITE_ZOKA_API?: string;
   /** The mainnet explorer (required for a mainnet build). */
   readonly VITE_ZOKA_EXPLORER?: string;
+  /**
+   * The hash of the mainnet's block 1, which its checkpoints sign (required
+   * for a mainnet build; a rehearsal gives its own block 1).
+   */
+  readonly VITE_ZOKA_CHECKPOINT_GENESIS?: string;
 }
 
 /** The version in package.json, set at build time. */
