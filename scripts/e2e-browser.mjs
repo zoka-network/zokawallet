@@ -22,6 +22,10 @@ const PHONE = WIDTH < 700;
 const SECTIONS = `nav[aria-label="Wallet sections"]`;
 const PREVIEW = 8091;
 const SITE = (process.env.E2E_URL ?? `http://localhost:${PREVIEW}`).replace(/\/$/, "");
+// E2E_NETWORK=mainnet for a mainnet build: its own wording and its own API.
+const MAINNET = process.env.E2E_NETWORK === "mainnet";
+const NET = MAINNET ? "Mainnet" : "Testnet";
+const API = (process.env.E2E_API ?? (MAINNET ? "https://api.zoka.network" : "https://api.zokascan.cc")).replace(/\/$/, "");
 const DEBUG = 9333 + Math.floor(Math.random() * 500);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 mkdirSync(OUT, { recursive: true });
@@ -245,7 +249,7 @@ try {
   await until(`!!__field("To")`, 5_000, "the send form");
   await evaluate(`__type(__field("To"), "zqtest2nothing"), __type(__field("Amount"), "1.5")`);
   await evaluate(`__click("button", "Review")`);
-  await until(`/not a Zoka Quantic Testnet address/.test(document.body.textContent)`, 10_000, "the address error");
+  await until(`/not a Zoka Quantic ${NET} address/.test(document.body.textContent)`, 10_000, "the address error");
   await shot("09-send-error");
 
   step("browser back button returns to the wallet");
@@ -294,7 +298,7 @@ try {
   console.log(`console errors, exceptions and CSP violations: ${problems.length}`);
   for (const p of problems) console.log(`  ${p}`);
   writeFileSync(join(OUT, "report.json"), JSON.stringify({ width: WIDTH, counts, origins, blocked: blocked.map((r) => `${r.blocked} ${r.url}`), leaked: leaked.length, problems }, null, 2));
-  const bad = origins.filter((o) => o !== new URL(SITE).origin && o !== "https://api.zokascan.cc");
+  const bad = origins.filter((o) => o !== new URL(SITE).origin && o !== API);
   if (bad.length || leaked.length) {
     console.log(`FAIL: unexpected origins ${bad.join(", ")} or words leaked`);
     process.exitCode = 1;
