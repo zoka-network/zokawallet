@@ -113,7 +113,11 @@ const problems = [];
 listeners.push((msg) => {
   const p = msg.params ?? {};
   if (msg.method === "Network.requestWillBeSent") {
-    requests.push({ method: p.request.method, url: p.request.url, body: p.request.postData ?? "" });
+    requests.push({ id: `${msg.sessionId}|${p.requestId}`, method: p.request.method, url: p.request.url, body: p.request.postData ?? "", blocked: "" });
+  } else if (msg.method === "Network.loadingFailed" && p.blockedReason) {
+    // Stopped inside the browser (the CSP, for one): it never left the page.
+    const r = requests.find((q) => q.id === `${msg.sessionId}|${p.requestId}`);
+    if (r) r.blocked = p.blockedReason;
   } else if (msg.method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "warning")) {
     problems.push(`console.${p.type}: ${p.args.map((a) => a.value ?? a.description ?? "").join(" ")}`);
   } else if (msg.method === "Runtime.exceptionThrown") {
@@ -272,7 +276,8 @@ try {
   await sleep(4_000);
 
   // ---- what left the page ------------------------------------------------
-  const origins = [...new Set(requests.map((r) => new URL(r.url).origin))];
+  const blocked = requests.filter((r) => r.blocked);
+  const origins = [...new Set(requests.filter((r) => !r.blocked).map((r) => new URL(r.url).origin))];
   const pairs = words.slice(1).map((w, i) => `${words[i]} ${w}`);
   const leaked = requests.filter((r) => pairs.some((p) => r.url.includes(p) || r.body.includes(p)) || r.url.includes(words.join("%20")));
   const counts = {};
@@ -284,10 +289,11 @@ try {
   console.log("\nrequests by endpoint:");
   for (const [key, n] of Object.entries(counts).sort()) console.log(`  ${String(n).padStart(4)}  ${key}`);
   console.log(`origins: ${origins.join(", ")}`);
+  for (const r of blocked) console.log(`  blocked by the browser (${r.blocked}), never sent: ${r.method} ${new URL(r.url).origin}${new URL(r.url).pathname}`);
   console.log(`requests carrying the recovery words: ${leaked.length}`);
   console.log(`console errors, exceptions and CSP violations: ${problems.length}`);
   for (const p of problems) console.log(`  ${p}`);
-  writeFileSync(join(OUT, "report.json"), JSON.stringify({ width: WIDTH, counts, origins, leaked: leaked.length, problems }, null, 2));
+  writeFileSync(join(OUT, "report.json"), JSON.stringify({ width: WIDTH, counts, origins, blocked: blocked.map((r) => `${r.blocked} ${r.url}`), leaked: leaked.length, problems }, null, 2));
   const bad = origins.filter((o) => o !== new URL(SITE).origin && o !== "https://api.zokascan.cc");
   if (bad.length || leaked.length) {
     console.log(`FAIL: unexpected origins ${bad.join(", ")} or words leaked`);
