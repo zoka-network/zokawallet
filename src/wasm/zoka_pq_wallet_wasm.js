@@ -170,6 +170,40 @@ export class WebWallet {
         return ret[0] !== 0;
     }
     /**
+     * [`WebWallet::confirm_checkpoint_on_genesis`] en un ensayo que firma con
+     * sus propias claves: `authority` es el texto de su archivo de autoridad
+     * (el formato de `crates/zoka-light/authority/quantic-mainnet.json`), que
+     * la página trae desde que se armó, nunca del servidor. Vale solo para la
+     * mainnet antes de su génesis, como `ZOKA_CHECKPOINT_AUTHORITY_FILE` en el
+     * nodo y en el teléfono: con el génesis compilado se ignoran `genesis` y
+     * `authority`.
+     * @param {string} json
+     * @param {string} genesis
+     * @param {string} authority
+     * @returns {boolean}
+     */
+    confirmCheckpointOnRehearsal(json, genesis, authority) {
+        let ptr0, len0, ptr1, len1, ptr2, len2;
+        try {
+            ptr0 = passStringToWasm0(json, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len0 = WASM_VECTOR_LEN;
+            ptr1 = passStringToWasm0(genesis, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len1 = WASM_VECTOR_LEN;
+            ptr2 = passStringToWasm0(authority, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+            len2 = WASM_VECTOR_LEN;
+        } catch (e) {
+            if (ptr2) { wasm.__wbindgen_free(ptr2, len2 * 1, 1); }
+            if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+            if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+            throw e;
+        }
+        const ret = wasm.webwallet_confirmCheckpointOnRehearsal(this.__wbg_ptr, ptr0, len0, ptr1, len1, ptr2, len2);
+        if (ret[2]) {
+            throw takeFromExternrefTable0(ret[1]);
+        }
+        return ret[0] !== 0;
+    }
+    /**
      * Verifica la firma del checkpoint (el JSON de `/checkpoint`) y confirma
      * lo leído contra él. `true` si esa altura ya se leyó.
      * @param {string} json

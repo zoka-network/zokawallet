@@ -48,6 +48,16 @@ export class WebWallet {
      */
     confirmCheckpointOnGenesis(json: string, genesis: string): boolean;
     /**
+     * [`WebWallet::confirm_checkpoint_on_genesis`] en un ensayo que firma con
+     * sus propias claves: `authority` es el texto de su archivo de autoridad
+     * (el formato de `crates/zoka-light/authority/quantic-mainnet.json`), que
+     * la página trae desde que se armó, nunca del servidor. Vale solo para la
+     * mainnet antes de su génesis, como `ZOKA_CHECKPOINT_AUTHORITY_FILE` en el
+     * nodo y en el teléfono: con el génesis compilado se ignoran `genesis` y
+     * `authority`.
+     */
+    confirmCheckpointOnRehearsal(json: string, genesis: string, authority: string): boolean;
+    /**
      * Verifica la firma del checkpoint (el JSON de `/checkpoint`) y confirma
      * lo leído contra él. `true` si esa altura ya se leyó.
      */
@@ -205,6 +215,7 @@ export interface InitOutput {
     readonly webwallet_addresses: (a: number) => number;
     readonly webwallet_confirmCheckpoint: (a: number, b: number, c: number) => [number, number, number];
     readonly webwallet_confirmCheckpointOnGenesis: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+    readonly webwallet_confirmCheckpointOnRehearsal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
     readonly webwallet_encodeState: (a: number) => [number, number, number, number];
     readonly webwallet_inSync: (a: number) => number;
     readonly webwallet_incomingViewKey: (a: number) => [number, number, number, number];
