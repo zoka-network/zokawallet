@@ -18,6 +18,7 @@ async function config() {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 describe("network of the build", () => {
@@ -78,6 +79,54 @@ describe("network of the build", () => {
       vi.stubEnv("VITE_ZOKA_CHECKPOINT_GENESIS", bad);
       expect((await config()).CHECKPOINT_GENESIS).toBeNull();
     }
+  });
+
+  it("takes a rehearsal's authority from the build on the mainnet only", async () => {
+    const authority = fixtureText("rehearsal-authority.json");
+    vi.stubGlobal("__ZOKA_CHECKPOINT_AUTHORITY__", `\n${authority}`);
+    expect((await config()).CHECKPOINT_AUTHORITY).toBeNull();
+
+    vi.stubEnv("VITE_ZOKA_NETWORK", "mainnet");
+    vi.stubEnv("VITE_ZOKA_API", "https://api.example.test");
+    vi.stubEnv("VITE_ZOKA_EXPLORER", "https://scan.example.test");
+    expect((await config()).CHECKPOINT_AUTHORITY).toBe(authority.trim());
+    for (const none of [null, "", "  \n"]) {
+      vi.stubGlobal("__ZOKA_CHECKPOINT_AUTHORITY__", none);
+      expect((await config()).CHECKPOINT_AUTHORITY).toBeNull();
+    }
+  });
+
+  it("verifies a rehearsal's checkpoint over its own keys and block 1, and nothing else", () => {
+    const wasm = loadWasm();
+    // Test keys of a rehearsal, never real ones, and a checkpoint two of the
+    // three signed over block 1 a1a1…a1 (zoka-light's write_a_rehearsal_fixture).
+    const authority = fixtureText("rehearsal-authority.json");
+    const signed = fixtureText("checkpoint-rehearsal-40.json");
+    const genesis = "a1".repeat(32);
+    const mainnet = new wasm.WebWallet(wasm.newPhrase(), 1, new Uint8Array());
+    // The signatures hold; a wallet that has read nothing cannot tell more.
+    expect(mainnet.confirmCheckpointOnRehearsal(signed, genesis, authority)).toBe(false);
+    expect(mainnet.confirmCheckpointOnRehearsal(signed, ` ${genesis.toUpperCase()} `, authority)).toBe(false);
+    // Over another block 1, changed, or without the rehearsal's keys: refused.
+    expect(() => mainnet.confirmCheckpointOnRehearsal(signed, "b2".repeat(32), authority)).toThrow("signature is not valid");
+    const changed = JSON.stringify({ ...JSON.parse(signed), block_hash: "00".repeat(32) });
+    expect(() => mainnet.confirmCheckpointOnRehearsal(changed, genesis, authority)).toThrow("signature is not valid");
+    expect(() => mainnet.confirmCheckpointOnGenesis(signed, genesis)).toThrow("no checkpoint authority");
+    // A file for another chain, or not a file at all, lets nothing through and says why.
+    const testnetFile = authority.replace("zoka-quantic-mainnet", "zoka-quantic-testnet-v3");
+    for (const bad of [testnetFile, "not json", "{}"]) {
+      expect(() => mainnet.confirmCheckpointOnRehearsal(signed, genesis, bad)).toThrow("authority file is not valid");
+    }
+
+    // A testnet wallet takes no mainnet checkpoint, and its own hold as
+    // before with a rehearsal's file or anything else in its place.
+    const testnet = new wasm.WebWallet(wasm.newPhrase(), 2, new Uint8Array());
+    expect(() => testnet.confirmCheckpointOnRehearsal(signed, genesis, authority)).toThrow("another chain");
+    const real = fixtureText("checkpoint-testnet-v3-29505.json");
+    expect(testnet.confirmCheckpointOnRehearsal(real, genesis, authority)).toBe(false);
+    expect(testnet.confirmCheckpointOnRehearsal(real, "", "not json")).toBe(false);
+    mainnet.free();
+    testnet.free();
   });
 
   it("verifies a testnet checkpoint as before, with or without a block 1", () => {

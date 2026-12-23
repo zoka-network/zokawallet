@@ -102,6 +102,15 @@ What changes on the mainnet:
   build, never from the node. A rehearsal builds with its own block 1; once
   the WebAssembly has the mainnet's genesis compiled in, that one counts. The
   testnet signs no genesis and confirms its checkpoints as before.
+- A rehearsal of the mainnet signs with its own keys, before the genesis. Its
+  build takes the rehearsal's authority file, in the format of the node's
+  `crates/zoka-light/authority/quantic-mainnet.json`, from
+  `ZOKA_CHECKPOINT_AUTHORITY_FILE`. The node and the phone read the same
+  variable. The file is checked when the site is built, and each checkpoint
+  is confirmed over the block 1 and those keys
+  (`confirmCheckpointOnRehearsal`). A testnet build refuses the variable.
+  Once the WebAssembly has the mainnet's genesis compiled in, it ignores the
+  file.
 
 `src/lib/network.test.ts` and the mainnet test in `wallet-core.test.ts` check
 it against the node's fixed vectors.

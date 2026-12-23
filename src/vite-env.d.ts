@@ -16,3 +16,9 @@ interface ImportMetaEnv {
 
 /** The version in package.json, set at build time. */
 declare const __APP_VERSION__: string;
+
+/**
+ * A rehearsal's authority file (its text), from ZOKA_CHECKPOINT_AUTHORITY_FILE
+ * at build time (vite.config.ts), or null.
+ */
+declare const __ZOKA_CHECKPOINT_AUTHORITY__: string | null;
