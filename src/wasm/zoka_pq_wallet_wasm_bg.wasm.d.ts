@@ -22,6 +22,7 @@ export const webwallet_addressRecordAt: (a: number, b: number) => [number, numbe
 export const webwallet_addresses: (a: number) => number;
 export const webwallet_confirmCheckpoint: (a: number, b: number, c: number) => [number, number, number];
 export const webwallet_confirmCheckpointOnGenesis: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
+export const webwallet_confirmCheckpointOnRehearsal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
 export const webwallet_encodeState: (a: number) => [number, number, number, number];
 export const webwallet_inSync: (a: number) => number;
 export const webwallet_incomingViewKey: (a: number) => [number, number, number, number];
