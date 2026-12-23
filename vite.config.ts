@@ -49,6 +49,82 @@ function network(mode: string): Plugin {
 }
 
 /**
+ * A rehearsal's authority file, from ZOKA_CHECKPOINT_AUTHORITY_FILE (the same
+ * variable the node and the phone read): the keys a rehearsal of the mainnet
+ * signs its checkpoints with, before the genesis. Only a mainnet build takes
+ * it; a testnet build with it stops. It is checked as the node reads it
+ * (`AuthorityFile`: schema, chain, no unknown fields, the length of each key,
+ * the threshold, the rotations) and reaches the page as text
+ * (`__ZOKA_CHECKPOINT_AUTHORITY__`, see src/config.ts). The variable has no
+ * VITE_ prefix, so the file's path never lands in the page. Once the
+ * WebAssembly has the mainnet's genesis compiled in, it ignores the file.
+ */
+function rehearsalAuthority(mode: string): string | null {
+  const env = loadEnv(mode, process.cwd(), ["VITE_ZOKA_NETWORK", "ZOKA_CHECKPOINT_AUTHORITY_FILE"]);
+  const path = (env.ZOKA_CHECKPOINT_AUTHORITY_FILE ?? "").trim();
+  if (!path) return null;
+  function fail(why: string): never {
+    throw new Error(`ZOKA_CHECKPOINT_AUTHORITY_FILE (${path}): ${why}`);
+  }
+  function object(value: unknown, where: string): Record<string, unknown> {
+    if (typeof value !== "object" || value === null || Array.isArray(value)) fail(`${where} is not an object`);
+    return value as Record<string, unknown>;
+  }
+  function fields(value: Record<string, unknown>, allowed: string[], where: string) {
+    const unknown = Object.keys(value).filter((name) => !allowed.includes(name));
+    if (unknown.length > 0) fail(`${where}: unknown fields ${unknown.join(", ")}`);
+  }
+  function keySet(value: Record<string, unknown>, where: string) {
+    const keys = value.keys;
+    if (!Array.isArray(keys) || keys.length === 0) fail(`${where}: no keys`);
+    keys.forEach((item: unknown, index: number) => {
+      const key = object(item, `${where}, key ${index}`);
+      fields(key, ["label", "ed25519", "mldsa65"], `${where}, key ${index}`);
+      if (typeof key.label !== "string") fail(`${where}, key ${index}: no label`);
+      if (typeof key.ed25519 !== "string" || !/^[0-9a-f]{64}$/i.test(key.ed25519)) {
+        fail(`${where}, key ${index}: ed25519 must be 64 hex`);
+      }
+      if (typeof key.mldsa65 !== "string" || !/^[0-9a-f]{3904}$/i.test(key.mldsa65)) {
+        fail(`${where}, key ${index}: mldsa65 must be 3904 hex`);
+      }
+    });
+    const threshold = value.threshold;
+    if (typeof threshold !== "number" || !Number.isInteger(threshold) || threshold < 1 || threshold > keys.length) {
+      fail(`${where}: threshold ${String(threshold)} with ${keys.length} keys`);
+    }
+  }
+  if (env.VITE_ZOKA_NETWORK !== "mainnet") fail("only a mainnet build takes a rehearsal's authority");
+  let text: string;
+  let root: unknown;
+  try {
+    text = readFileSync(path, "utf8");
+  } catch (error) {
+    fail(`cannot read it (${(error as Error).message})`);
+  }
+  try {
+    root = JSON.parse(text);
+  } catch (error) {
+    fail(`not JSON (${(error as Error).message})`);
+  }
+  const file = object(root, "the file");
+  fields(file, ["schema", "chain_id", "threshold", "keys", "rotations", "notes"], "the file");
+  if (file.schema !== "zoka-quantic-checkpoint-authority-v1") fail("schema must be zoka-quantic-checkpoint-authority-v1");
+  if (file.chain_id !== "zoka-quantic-mainnet") fail("chain_id must be zoka-quantic-mainnet");
+  keySet(file, "the file");
+  const rotations = file.rotations ?? [];
+  if (!Array.isArray(rotations)) fail("rotations must be a list");
+  rotations.forEach((item: unknown, index: number) => {
+    const rotation = object(item, `rotation ${index}`);
+    fields(rotation, ["from_height", "threshold", "keys", "note"], `rotation ${index}`);
+    if (typeof rotation.from_height !== "number" || !Number.isInteger(rotation.from_height)) {
+      fail(`rotation ${index}: from_height must be a number`);
+    }
+    keySet(rotation, `rotation ${index}`);
+  });
+  return text;
+}
+
+/**
  * The headers Cloudflare Pages sends for every page (public/_headers), for
  * `vite preview`: a local run meets the same Content-Security-Policy. Over
  * plain http it keeps requests on http and sends no HSTS.
@@ -75,7 +151,10 @@ function pagesHeaders(): Record<string, string> {
 // other origin it talks to is the node's public API (see public/_headers).
 export default defineConfig(({ mode }) => ({
   plugins: [react(), network(mode)],
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __ZOKA_CHECKPOINT_AUTHORITY__: JSON.stringify(rehearsalAuthority(mode)),
+  },
   build: {
     target: "es2022",
     sourcemap: false,

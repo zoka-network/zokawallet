@@ -4,7 +4,8 @@
 // the site is built. `VITE_ZOKA_NETWORK=mainnet` builds the mainnet wallet,
 // which also needs `VITE_ZOKA_API`, `VITE_ZOKA_EXPLORER` and
 // `VITE_ZOKA_CHECKPOINT_GENESIS` (vite.config.ts refuses the build without
-// them); anything else builds the testnet one.
+// them), and in a rehearsal `ZOKA_CHECKPOINT_AUTHORITY_FILE`; anything else
+// builds the testnet one.
 
 /** Whether this build follows Zoka Quantic Mainnet. */
 export const MAINNET = import.meta.env.VITE_ZOKA_NETWORK === "mainnet";
@@ -36,6 +37,23 @@ export const DISCORD = "https://discord.gg/uZRPcNb3m7";
  * genesis: null, and its checkpoints are confirmed as always.
  */
 export const CHECKPOINT_GENESIS: string | null = MAINNET ? blockHash(import.meta.env.VITE_ZOKA_CHECKPOINT_GENESIS) : null;
+
+/**
+ * A rehearsal's authority file (its text), given at build time with
+ * `ZOKA_CHECKPOINT_AUTHORITY_FILE` (vite.config.ts checks it): the keys a
+ * rehearsal of the mainnet signs its checkpoints with, the same file the node
+ * and the phone read before the genesis. With it each checkpoint is confirmed
+ * over the build's block 1 and these keys (`confirmCheckpointOnRehearsal`).
+ * Like the block 1 it comes with the build, never from the node. Once the
+ * WebAssembly has the mainnet's genesis compiled in, it ignores the file.
+ * Null on the testnet and on a mainnet build without it.
+ */
+export const CHECKPOINT_AUTHORITY: string | null = MAINNET ? rehearsalAuthority(__ZOKA_CHECKPOINT_AUTHORITY__) : null;
+
+function rehearsalAuthority(text: string | null | undefined): string | null {
+  const trimmed = (text ?? "").trim();
+  return trimmed ? trimmed : null;
+}
 
 /** A block hash as the node writes it (64 lowercase hex), or null. */
 function blockHash(value: string | undefined): string | null {

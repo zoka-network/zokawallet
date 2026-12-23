@@ -73,18 +73,18 @@ async function setup(node = new FakeNode(), factory = new IDBFactory(), now?: ()
 }
 
 /** A checkpoint call the core made: over which block 1 (none on the testnet) and what came back. */
-type CheckpointCall = { genesis: string | null; held: boolean | "refused" };
+type CheckpointCall = { genesis: string | null; held: boolean | "refused"; authority?: string };
 
 /** The real WebAssembly, with every checkpoint the core confirms recorded. */
 function recordingCheckpoints(): { wasm: typeof wasm; calls: CheckpointCall[] } {
   const calls: CheckpointCall[] = [];
-  const record = (genesis: string | null, confirm: () => boolean): boolean => {
+  const record = (genesis: string | null, confirm: () => boolean, authority?: string): boolean => {
     try {
       const held = confirm();
-      calls.push({ genesis, held });
+      calls.push({ genesis, held, authority });
       return held;
     } catch (error) {
-      calls.push({ genesis, held: "refused" });
+      calls.push({ genesis, held: "refused", authority });
       throw error;
     }
   };
@@ -94,6 +94,9 @@ function recordingCheckpoints(): { wasm: typeof wasm; calls: CheckpointCall[] } 
     }
     confirmCheckpointOnGenesis(json: string, genesis: string): boolean {
       return record(genesis, () => super.confirmCheckpointOnGenesis(json, genesis));
+    }
+    confirmCheckpointOnRehearsal(json: string, genesis: string, authority: string): boolean {
+      return record(genesis, () => super.confirmCheckpointOnRehearsal(json, genesis, authority), authority);
     }
   }
   return { wasm: { ...wasm, WebWallet: Recording }, calls };
@@ -502,6 +505,40 @@ describe("the wallet core", () => {
       core.lock();
     } finally {
       vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
+  it("in a rehearsal, confirms each checkpoint over the build's block 1 and the rehearsal's keys", async () => {
+    // A rehearsal's mainnet build: its own block 1 and its authority file,
+    // both given at build time (test keys, never real ones).
+    const genesis = "a1".repeat(32);
+    const authority = fixtureText("rehearsal-authority.json");
+    vi.resetModules();
+    vi.stubEnv("VITE_ZOKA_NETWORK", "mainnet");
+    vi.stubEnv("VITE_ZOKA_API", "https://api.example.test");
+    vi.stubEnv("VITE_ZOKA_EXPLORER", "https://scan.example.test");
+    vi.stubEnv("VITE_ZOKA_CHECKPOINT_GENESIS", genesis);
+    vi.stubGlobal("__ZOKA_CHECKPOINT_AUTHORITY__", authority);
+    try {
+      const { WalletCore: RehearsalCore } = await import("./wallet-core");
+      const { wasm: recording, calls } = recordingCheckpoints();
+      const node = new FakeNode();
+      // Signed by two of the rehearsal's three keys over its block 1.
+      node.checkpointJson = fixtureText("checkpoint-rehearsal-40.json");
+      const store = await VaultStore.open(new IDBFactory());
+      const states: CoreState[] = [];
+      const core = new RehearsalCore({ wasm: recording, api: node, store, emit: (state) => states.push(state) });
+      await core.init();
+      await core.create(PASSWORD, "Main", core.newPhrase());
+      await until(() => calls.length > 0 && states.at(-1)?.sync.state === "idle");
+      // It holds; the wallet has read nothing up to it yet.
+      expect(calls).toEqual([{ genesis, authority: authority.trim(), held: false }]);
+      expect(states.some((state) => state.sync.state === "offline")).toBe(false);
+      core.lock();
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
       vi.resetModules();
     }
   });

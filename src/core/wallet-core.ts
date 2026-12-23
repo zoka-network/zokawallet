@@ -7,6 +7,7 @@
 
 import type * as WasmModule from "../wasm/zoka_pq_wallet_wasm.js";
 import {
+  CHECKPOINT_AUTHORITY,
   CHECKPOINT_EVERY_MS,
   CHECKPOINT_GENESIS,
   KDF,
@@ -518,11 +519,15 @@ export class WalletCore {
    * The signed checkpoint (the JSON of /checkpoint), verified and checked
    * against what was read. On the mainnet it is verified over the block 1
    * this build was made with (`CHECKPOINT_GENESIS`): one signed over another
-   * block 1 is refused, and a build without it accepts none. The testnet
-   * signs no genesis and confirms as it always did.
+   * block 1 is refused, and a build without it accepts none. A rehearsal's
+   * build also brings the keys it signs with (`CHECKPOINT_AUTHORITY`). The
+   * testnet signs no genesis and confirms as it always did.
    */
   private confirmCheckpoint(checkpoint: string): boolean {
     if (!MAINNET) return this.wallet!.confirmCheckpoint(checkpoint);
+    if (CHECKPOINT_AUTHORITY) {
+      return this.wallet!.confirmCheckpointOnRehearsal(checkpoint, CHECKPOINT_GENESIS ?? "", CHECKPOINT_AUTHORITY);
+    }
     return this.wallet!.confirmCheckpointOnGenesis(checkpoint, CHECKPOINT_GENESIS ?? "");
   }
 
