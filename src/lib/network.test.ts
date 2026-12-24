@@ -111,7 +111,9 @@ describe("network of the build", () => {
     expect(() => mainnet.confirmCheckpointOnRehearsal(signed, "b2".repeat(32), authority)).toThrow("signature is not valid");
     const changed = JSON.stringify({ ...JSON.parse(signed), block_hash: "00".repeat(32) });
     expect(() => mainnet.confirmCheckpointOnRehearsal(changed, genesis, authority)).toThrow("signature is not valid");
-    expect(() => mainnet.confirmCheckpointOnGenesis(signed, genesis)).toThrow("no checkpoint authority");
+    // Without the file the ceremony's keys count (24/12), and the
+    // rehearsal's are not those.
+    expect(() => mainnet.confirmCheckpointOnGenesis(signed, genesis)).toThrow("signature is not valid");
     // A file for another chain, or not a file at all, lets nothing through and says why.
     const testnetFile = authority.replace("zoka-quantic-mainnet", "zoka-quantic-testnet-v3");
     for (const bad of [testnetFile, "not json", "{}"]) {

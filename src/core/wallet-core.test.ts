@@ -485,8 +485,8 @@ describe("the wallet core", () => {
       const { WalletCore: MainnetCore } = await import("./wallet-core");
       const { wasm: recording, calls } = recordingCheckpoints();
       const node = new FakeNode();
-      // A checkpoint with the mainnet's id. The WebAssembly has no mainnet
-      // authority before the key ceremony, so nothing holds yet; what
+      // A checkpoint with the mainnet's id, signed by the testnet's keys: the
+      // ceremony's keys (24/12) are not those, so nothing holds; what
       // matters is what the page asks it to check.
       const relabeled = JSON.parse(fixtureText("checkpoint-testnet-v3-29505.json")) as { chain_id: string };
       relabeled.chain_id = "zoka-quantic-mainnet";
