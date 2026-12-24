@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { loadEnv, type Plugin } from "vite";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react-swc";
@@ -125,14 +125,19 @@ function rehearsalAuthority(mode: string): string | null {
 }
 
 /**
- * The headers Cloudflare Pages sends for every page (public/_headers), for
- * `vite preview`: a local run meets the same Content-Security-Policy. Over
- * plain http it keeps requests on http and sends no HSTS.
+ * The headers Cloudflare Pages sends for every page, for `vite preview`: a
+ * local run meets the same Content-Security-Policy. They come from the build
+ * being previewed (dist/_headers), not from public/_headers: a mainnet build
+ * rewrites its own to reach its API, and with the testnet's the page could
+ * reach nothing and stayed "Offline". Over plain http it keeps requests on
+ * http and sends no HSTS.
  */
 function pagesHeaders(): Record<string, string> {
+  const built = new URL("./dist/_headers", import.meta.url);
+  const source = existsSync(built) ? built : new URL("./public/_headers", import.meta.url);
   const headers: Record<string, string> = {};
   let all = false;
-  for (const line of readFileSync(new URL("./public/_headers", import.meta.url), "utf8").split("\n")) {
+  for (const line of readFileSync(source, "utf8").split("\n")) {
     if (!line.trim() || line.trim().startsWith("#")) continue;
     if (!/^\s/.test(line)) {
       all = line.trim() === "/*";
