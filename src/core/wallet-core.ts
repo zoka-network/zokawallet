@@ -25,6 +25,7 @@ import {
 import { memoBytes, tagNoteBytes } from "../lib/amount";
 import { parsePaymentText } from "../lib/payment";
 import { ApiError, heldByNode, type Api } from "./api";
+import type { TabLock } from "./tab-lock";
 import {
   aad,
   importKey,
@@ -167,6 +168,8 @@ export interface CoreDeps {
   store: VaultStore;
   emit: (state: CoreState) => void;
   now?: () => number;
+  /** Keeps one tab writing to the vault at a time; omitted in unit tests. */
+  tabLock?: TabLock;
 }
 
 export class CoreError extends Error {}
@@ -184,6 +187,8 @@ interface Unreadable {
 
 const UNDECRYPTABLE = "It cannot be decrypted: this browser's storage changed or damaged it.";
 const UNDECODABLE = "This version of the wallet cannot read it: it is damaged, or a newer version saved it.";
+const OTHER_TAB = "The wallet is open in another tab of this browser: lock or close that tab first";
+const NO_TAB_LOCK: TabLock = { acquire: async () => true, release() {} };
 
 /**
  * Whether a saved state the WebAssembly refused is one an older version
@@ -219,6 +224,7 @@ export class WalletCore {
   private readonly store: VaultStore;
   private readonly emitState: (state: CoreState) => void;
   private readonly now: () => number;
+  private readonly tabLock: TabLock;
 
   private phase: CoreState["phase"] = "loading";
   private busy: CoreState["busy"] = null;
@@ -259,6 +265,7 @@ export class WalletCore {
     this.store = deps.store;
     this.emitState = deps.emit;
     this.now = deps.now ?? Date.now;
+    this.tabLock = deps.tabLock ?? NO_TAB_LOCK;
   }
 
   // ---- what the page reads ------------------------------------------------
@@ -366,6 +373,8 @@ export class WalletCore {
       if (password.length < MIN_PASSWORD) throw new CoreError(`Use a password of ${MIN_PASSWORD} characters or more`);
       if (!this.wasm.validPhrase(phrase)) throw new CoreError("Those are not 24 valid recovery words");
       checkAddresses(addresses);
+      if (!(await this.tabLock.acquire())) throw new CoreError(OTHER_TAB);
+      let opened = false;
       this.busy = "creating";
       this.emit();
       try {
@@ -382,7 +391,9 @@ export class WalletCore {
         this.key = key;
         this.names = [{ id, name: secret.name, order: 0 }];
         this.open(record, secret, null);
+        opened = true;
       } finally {
+        if (!opened && !this.key) await this.tabLock.release();
         // Also after a failure: the page leaves its "working" screen.
         this.busy = null;
         this.emit();
@@ -395,6 +406,8 @@ export class WalletCore {
     return this.exclusive(async () => {
       const header = await this.store.header();
       if (!header) throw new CoreError("This browser has no wallet");
+      if (!(await this.tabLock.acquire())) throw new CoreError(OTHER_TAB);
+      let opened = false;
       this.busy = "unlocking";
       this.emit();
       try {
@@ -413,7 +426,9 @@ export class WalletCore {
         this.key = key;
         this.names = names;
         this.open(record, secret, state);
+        opened = true;
       } finally {
+        if (!opened && !this.key) await this.tabLock.release();
         this.busy = null;
         this.emit();
       }
@@ -503,6 +518,7 @@ export class WalletCore {
       this.close();
       this.key = null;
       this.names = [];
+      await this.tabLock.release();
       if (this.phase === "open" || this.phase === "damaged") this.phase = "locked";
       this.emit();
       return this.snapshot();
@@ -798,6 +814,7 @@ export class WalletCore {
       this.key = null;
       this.names = [];
       await this.store.destroy();
+      await this.tabLock.release();
       this.phase = "empty";
       this.emit();
       return this.snapshot();

@@ -5,6 +5,7 @@
 import init, * as wasm from "../wasm/zoka_pq_wallet_wasm.js";
 import { API } from "../config";
 import { httpApi } from "../core/api";
+import { browserTabLock } from "../core/tab-lock";
 import { VaultStore } from "../core/vault";
 import { WalletCore, messageOf } from "../core/wallet-core";
 import { METHODS, type CallMessage, type EventMessage, type ReplyMessage } from "./protocol";
@@ -15,7 +16,13 @@ const post = (message: ReplyMessage | EventMessage) =>
 const ready = (async () => {
   await init();
   const store = await VaultStore.open();
-  return new WalletCore({ wasm, api: httpApi(API), store, emit: (state) => post({ event: "state", state }) });
+  return new WalletCore({
+    wasm,
+    api: httpApi(API),
+    store,
+    tabLock: browserTabLock(),
+    emit: (state) => post({ event: "state", state }),
+  });
 })();
 ready.catch((error: unknown) => post({ event: "fatal", error: messageOf(error) }));
 
