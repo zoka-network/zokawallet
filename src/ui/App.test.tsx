@@ -218,7 +218,16 @@ describe("the wallet's pages", () => {
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     expect(await screen.findByText("ZKA has 6 decimals at most")).toBeInTheDocument();
 
-    fireEvent.change(amount, { target: { value: "1.5" } });
+    // A thousands separator is not guessed (bug bounty, 26/12/2026).
+    fireEvent.change(amount, { target: { value: "1 000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(await screen.findByText("Write the amount without spaces or thousands separators")).toBeInTheDocument();
+    fireEvent.change(amount, { target: { value: "1,000" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review" }));
+    expect(await screen.findByText(/^Write it without a thousands separator: 1000\./)).toBeInTheDocument();
+
+    // A decimal comma, as a phone keyboard in Spanish types it: one and a half.
+    fireEvent.change(amount, { target: { value: "1,5" } });
     fireEvent.click(screen.getByRole("button", { name: "Review" }));
     expect(await screen.findByText("Total")).toBeInTheDocument();
     expect(screen.getByText("1.5001 ZKA")).toBeInTheDocument();

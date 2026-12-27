@@ -5,13 +5,15 @@ describe("amounts", () => {
     expect(parseZka("1")).toBe(1_000_000n);
     expect(parseZka("0.1")).toBe(100_000n);
     expect(parseZka(".5")).toBe(500_000n);
-    expect(parseZka("1,234.000001")).toBe(1_234_000_001n);
+    expect(parseZka("1234.000001")).toBe(1_234_000_001n);
+    expect(parseZka("1234,000001")).toBe(1_234_000_001n);
     expect(parseZka(" 7. ")).toBe(7_000_000n);
+    expect(parseZka("7,")).toBe(7_000_000n);
     expect(parseZka("23000000")).toBe(23_000_000_000_000n);
   });
 
   it("refuses what is not an amount it can send", () => {
-    for (const text of ["", " ", ".", "abc", "1.2.3", "-1", "1e3", "0", "0.000000", "0.0000001", "23000000.000001"]) {
+    for (const text of ["", " ", ".", ",", "abc", "1.2.3", "1,234.000001", "1 000", "1,000", "-1", "1e3", "0", "0.000000", "0.0000001", "23000000.000001"]) {
       expect(() => parseZka(text), text).toThrow(AmountError);
     }
   });

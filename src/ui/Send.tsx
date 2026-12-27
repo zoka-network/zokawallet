@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { EXPLORER, MAINNET, MEMO_BYTES, NETWORK_NAME, TERMS, TICKER } from "../config";
 import type { Recipient, Sent } from "../core/wallet-core";
-import { AmountError, atomsToInput, formatZka, memoBytes, parseZka, tagNoteBytes } from "../lib/amount";
+import { AmountError, atomsToInput, formatZka, linkAmountToInput, memoBytes, parseZka, tagNoteBytes } from "../lib/amount";
 import { middle, parsePaymentText } from "../lib/payment";
 import { CopyButton, Field, Icon, PageHead, Panel, useElapsed } from "./components";
 import { useWallet } from "./context";
@@ -28,7 +28,7 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
   const [flow, setFlow] = useState<Step>({ step: "form" });
   const prefill = initial ? parsePaymentText(initial) : null;
   const [to, setTo] = useState(prefill?.address ?? "");
-  const [amount, setAmount] = useState(prefill?.amount ?? "");
+  const [amount, setAmount] = useState(prefill?.amount ? linkAmountToInput(prefill.amount) : "");
   const [memo, setMemo] = useState("");
   const [error, setError] = useState<{ field: "to" | "amount" | "memo" | "form"; text: string } | null>(null);
   const [checking, setChecking] = useState(false);
@@ -39,7 +39,7 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
     setScanning(false);
     const read = parsePaymentText(text);
     setTo(read.address);
-    if (read.amount) setAmount(read.amount);
+    if (read.amount) setAmount(linkAmountToInput(read.amount));
     setError(null);
   }, []);
 
