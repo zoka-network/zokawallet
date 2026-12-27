@@ -18,7 +18,20 @@ export function parsePaymentText(text: string): PaymentText {
     .split("&")
     .map((part) => part.split("=", 2))
     .find(([key]) => key === "amount")?.[1];
-  return amount ? { address, amount: decodeURIComponent(amount) } : { address };
+  return amount ? { address, amount: decodePart(amount) } : { address };
+}
+
+/**
+ * `%31` as `1`. A broken escape (`%E0`, `%`) stays as it came, for the
+ * amount check to refuse with its message: `decodeURIComponent` threw on
+ * it and the whole scan or link failed without a word (bug bounty, 26/12).
+ */
+function decodePart(text: string): string {
+  try {
+    return decodeURIComponent(text);
+  } catch {
+    return text;
+  }
 }
 
 /** A `zoka:` link to pay `address`, as the QR of a request carries it. */
