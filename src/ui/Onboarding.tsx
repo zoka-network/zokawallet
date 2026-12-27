@@ -401,6 +401,76 @@ export function Unlock() {
   );
 }
 
+/**
+ * A wallet whose saved state cannot be read (bug bounty, 26/12/2026): it is
+ * left untouched, since it may hold payments not mined yet, and read again
+ * from the chain only when the person asks for it.
+ */
+export function Damaged() {
+  const { client, state } = useWallet();
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const damaged = state?.damaged;
+  if (!state || !damaged) return null;
+  const others = state.wallets.filter((w) => w.id !== damaged.id);
+  const readAgain = () => {
+    setError(null);
+    client.readAgain().catch((e: Error) => {
+      setConfirm(false);
+      setError(e.message);
+    });
+  };
+  return (
+    <AuthPage compact label="Saved state">
+      <h2 className="step-title">This wallet’s saved state cannot be read</h2>
+      <div className="banner amber" role="alert">
+        <Icon name="alert" />
+        <p className="grow">
+          What this browser saved of the chain for {damaged.name} cannot be read. {damaged.reason}
+        </p>
+      </div>
+      <p className="muted">
+        It was left as it is: it may hold payments that are not mined yet. Your {TICKER} are on the chain, and your 24
+        words still open this wallet, here or in ZSilent or ZKAPriv.
+      </p>
+      <p className="hint">
+        Reading the chain again from the start rebuilds the balance and the history from your words. It takes a few
+        minutes.
+      </p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <button type="button" className="btn primary block" onClick={() => setConfirm(true)}>
+        Read the chain again
+      </button>
+      {others.map((w) => (
+        <button key={w.id} type="button" className="btn block" onClick={() => client.switchWallet(w.id).catch((e: Error) => setError(e.message))}>
+          <Icon name="wallet" />
+          Open {w.name}
+        </button>
+      ))}
+      <button type="button" className="btn block" onClick={() => void client.lock()}>
+        <Icon name="lock" />
+        Lock
+      </button>
+      {confirm && (
+        <Dialog title="Read the chain again?" onClose={() => setConfirm(false)}>
+          <p className="muted">
+            The saved state of {damaged.name} is replaced by a new one, read from block 1. A payment sent from this
+            wallet that is not mined yet may show as available until it is: do not pay it again.
+          </p>
+          <div className="actions">
+            <button type="button" className="btn" onClick={() => setConfirm(false)}>
+              Cancel
+            </button>
+            <button type="button" className="btn primary wide" onClick={readAgain}>
+              Read it again
+            </button>
+          </div>
+        </Dialog>
+      )}
+    </AuthPage>
+  );
+}
+
 export function ForgetDialog({ onClose }: { onClose: () => void }) {
   const { client } = useWallet();
   const [typed, setTyped] = useState("");

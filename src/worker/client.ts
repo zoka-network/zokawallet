@@ -28,6 +28,7 @@ export interface WalletClient {
   send(to: string, amountAtoms: bigint, memo: string, tag?: string): Promise<Sent>;
   resubmit(): Promise<boolean>;
   cancelUnsent(): Promise<CoreState>;
+  readAgain(): Promise<CoreState>;
   qr(text: string): Promise<Uint8Array>;
   refresh(): Promise<void>;
 }
@@ -93,6 +94,7 @@ export function workerClient(worker: Worker): WalletClient {
     send: (to, amountAtoms, memo, tag) => call("send", to, amountAtoms, memo, tag),
     resubmit: () => call("resubmit"),
     cancelUnsent: () => call("cancelUnsent"),
+    readAgain: () => call("readAgain"),
     qr: (text) => call("qr", text),
     refresh: () => call("refresh"),
   };

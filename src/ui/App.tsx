@@ -5,7 +5,7 @@ import { Brand, PublicFrame, SiteFooter } from "./Frame";
 import { Icon, Working } from "./components";
 import { useWallet } from "./context";
 import { Overview } from "./Home";
-import { Unlock, Welcome } from "./Onboarding";
+import { Damaged, Unlock, Welcome } from "./Onboarding";
 import { Receive } from "./Receive";
 import { Send } from "./Send";
 import { Settings, type SettingsIntent } from "./Settings";
@@ -201,7 +201,7 @@ function Shell() {
 
 export function App() {
   const { state, fatal } = useWallet();
-  useAutoLock(state?.phase === "open");
+  useAutoLock(state?.phase === "open" || state?.phase === "damaged");
   if (fatal) {
     return (
       <PublicFrame>
@@ -229,5 +229,6 @@ export function App() {
   }
   if (state.phase === "empty") return <Welcome />;
   if (state.phase === "locked") return <Unlock />;
+  if (state.phase === "damaged") return <Damaged />;
   return <Shell />;
 }

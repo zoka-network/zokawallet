@@ -36,6 +36,7 @@ function base(phase: CoreState["phase"], wallet: OpenWallet | null = null): Core
     phase,
     wallets: wallet ? [{ id: wallet.id, name: wallet.name }] : [],
     wallet,
+    damaged: null,
     sync: { state: "idle" },
     network: { height: 4437, hashrate: 959, checkpoint: 4414, targetSecs: 120, seen: 0 },
     busy: null,
@@ -90,6 +91,7 @@ function fakeClient(initial: CoreState) {
     send: async () => ({ txid: "ab".repeat(32), amount_atoms: 1_500_000, fee_atoms: 100, expiry: 4457, delivered: true }),
     resubmit: async () => true,
     cancelUnsent: async () => state,
+    readAgain: async () => { calls.push("readAgain"); return state; },
     qr: async () => new Uint8Array([21, ...new Array(441).fill(1)]),
     refresh: async () => undefined,
   };
@@ -266,6 +268,22 @@ describe("the wallet's pages", () => {
     fake.client.cancelUnsent = async () => (stopped++, fake.client.current()!);
     fireEvent.click(within(banner).getByRole("button", { name: "Stop trying" }));
     await waitFor(() => expect(stopped).toBe(1));
+  });
+
+  it("shows a wallet whose saved state cannot be read, and reads the chain again only when asked", async () => {
+    const fake = renderApp({
+      ...base("damaged"),
+      wallets: [{ id: "a", name: "Main" }, { id: "b", name: "Savings" }],
+      damaged: { id: "a", name: "Main", reason: "It cannot be decrypted: this browser's storage changed or damaged it." },
+    });
+    expect(await screen.findByRole("heading", { name: "This wallet’s saved state cannot be read" })).toBeInTheDocument();
+    expect(screen.getAllByRole("alert")[0]).toHaveTextContent("for Main cannot be read. It cannot be decrypted");
+    expect(screen.getByRole("button", { name: "Open Savings" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Read the chain again" }));
+    const dialog = await screen.findByRole("dialog", { name: "Read the chain again?" });
+    expect(fake.calls).not.toContain("readAgain");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Read it again" }));
+    await waitFor(() => expect(fake.calls).toContain("readAgain"));
   });
 
   it("will not start a payment while the last one waits", async () => {

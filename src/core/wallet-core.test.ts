@@ -5,8 +5,8 @@ import { IDBFactory } from "fake-indexeddb";
 import { fixture, fixtureText, loadWasm } from "../test/wasm";
 import type { Api, NodeStatus } from "./api";
 import { ApiError } from "./api";
-import { VaultStore } from "./vault";
-import { WalletCore, type CoreState } from "./wallet-core";
+import { aad, importKey, seal, VaultStore, type StateRecord } from "./vault";
+import { olderStateFormat, WalletCore, type CoreState } from "./wallet-core";
 
 const wasm = loadWasm();
 const PASSWORD = "correct horse battery";
@@ -367,6 +367,78 @@ describe("the wallet core", () => {
     const other = await setup(new FakeNode(), factory);
     await expect(other.core.unlock(PASSWORD)).rejects.toThrow("damaged");
   });
+
+  // Bug bounty (26/12/2026): any error reading the saved state started the
+  // wallet from scratch, and the first save replaced the state, with the
+  // reservations of payments not mined yet.
+  it("leaves a saved state it cannot decrypt untouched, and reads again only when asked", async () => {
+    const { core, store, factory, states } = await setup();
+    const id = (await core.create(PASSWORD, "Main", core.newPhrase())).wallet!.id;
+    await until(() => states.at(-1)?.sync.state === "idle");
+    await core.lock();
+    const saved = (await store.state(id))!;
+    const broken: StateRecord = { id, state: { iv: saved.state.iv, data: saved.state.data.map((b, i) => (i === 0 ? b ^ 1 : b)) } };
+    await store.write({ states: [broken] });
+
+    const other = await setup(new FakeNode(), factory);
+    const opened = await other.core.unlock(PASSWORD);
+    expect(opened).toMatchObject({ phase: "damaged", wallet: null, damaged: { id, name: "Main", reason: expect.stringMatching(/cannot be decrypted/) } });
+    // Nothing is read and nothing is saved over it, also after locking.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(other.node.calls).toEqual([]);
+    expect((await other.store.state(id))!.state.data).toEqual(broken.state.data);
+    expect((await other.core.lock()).phase).toBe("locked");
+    expect((await other.core.unlock(PASSWORD)).phase).toBe("damaged");
+
+    // The person asks: block 1 again, and the first save replaces it.
+    expect((await other.core.readAgain()).phase).toBe("open");
+    await until(() => other.states.at(-1)?.phase === "open" && other.states.at(-1)?.sync.state === "idle");
+    expect(other.node.calls).toContain("status");
+    expect((await other.store.state(id))!.state.data).not.toEqual(broken.state.data);
+    await other.core.lock();
+  });
+
+  it("leaves a state this version cannot read, but reads again an older version's as before", async () => {
+    expect([[1], [2], [3]].every((b) => olderStateFormat(new Uint8Array(b)))).toBe(true);
+    expect([[0], [4], [5], []].some((b) => olderStateFormat(new Uint8Array(b)))).toBe(false);
+    const { core, store, factory, states } = await setup();
+    const id = (await core.create(PASSWORD, "Main", core.newPhrase())).wallet!.id;
+    await until(() => states.at(-1)?.sync.state === "idle");
+    await core.lock();
+    const header = (await store.header())!;
+    const key = await importKey(wasm.deriveKey(PASSWORD, header.kdf.salt, header.kdf.memoryKib, header.kdf.iterations));
+    const write = async (bytes: number[]) => store.write({ states: [{ id, state: await seal(key, aad.state(id), new Uint8Array(bytes)) }] });
+
+    // A newer format (5, the engine's of 26/12), or bytes that decrypt but are not a state: kept.
+    await write([5, 1, 2, 3]);
+    const newer = await setup(new FakeNode(), factory);
+    const opened = await newer.core.unlock(PASSWORD);
+    expect(opened.phase).toBe("damaged");
+    expect(opened.damaged!.reason).toMatch(/cannot read it: it is damaged, or a newer version saved it/);
+    await newer.core.lock();
+
+    // Control: format 3 (12/11), which no version reads any more, is read again from block 1.
+    await write([3, 1, 2, 3]);
+    const older = await setup(new FakeNode(), factory);
+    expect((await older.core.unlock(PASSWORD)).phase).toBe("open");
+    await older.core.lock();
+  });
+
+  it("changes the password without dropping a state it cannot decrypt", async () => {
+    const { core, store, states } = await setup();
+    const first = (await core.create(PASSWORD, "Main", core.newPhrase())).wallet!.id;
+    await until(() => states.at(-1)?.sync.state === "idle");
+    await core.addWallet("Two", core.newPhrase());
+    const saved = (await store.state(first))!;
+    const broken: StateRecord = { id: first, state: { iv: saved.state.iv, data: saved.state.data.map((b, i) => (i === 0 ? b ^ 1 : b)) } };
+    await store.write({ states: [broken] });
+    await core.changePassword(PASSWORD, "a new password");
+    expect((await store.state(first))!.state.data).toEqual(broken.state.data);
+    await core.lock();
+    expect((await core.unlock("a new password")).phase).toBe("open");
+    expect((await core.switchWallet(first)).phase).toBe("damaged");
+    await core.lock();
+  }, 120_000);
 
   it("checks the full address a node gives for a short one", async () => {
     const node = new FakeNode();

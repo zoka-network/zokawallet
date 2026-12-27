@@ -115,9 +115,12 @@ export interface ExtraAddress {
 export const MAX_ADDRESSES = 8;
 
 export interface CoreState {
-  phase: "loading" | "empty" | "locked" | "open";
+  /** "damaged": unlocked, but the chosen wallet's saved state cannot be read (see `damaged`). */
+  phase: "loading" | "empty" | "locked" | "open" | "damaged";
   wallets: { id: string; name: string }[];
   wallet: OpenWallet | null;
+  /** The wallet whose saved state cannot be read, and why: it waits for `readAgain`. */
+  damaged: { id: string; name: string; reason: string } | null;
   sync: { state: "idle" | "syncing" | "offline"; error?: string };
   network: { height: number; hashrate: number; checkpoint: number; targetSecs: number; seen: number } | null;
   busy: null | "unlocking" | "creating" | "proving" | "sending";
@@ -174,6 +177,27 @@ interface ActiveWallet {
   secret: WalletSecret;
 }
 
+/** A saved state that exists but cannot be read, and why. */
+interface Unreadable {
+  unreadable: string;
+}
+
+const UNDECRYPTABLE = "It cannot be decrypted: this browser's storage changed or damaged it.";
+const UNDECODABLE = "This version of the wallet cannot read it: it is damaged, or a newer version saved it.";
+
+/**
+ * Whether a saved state the WebAssembly refused is one an older version
+ * wrote, in a format the wallet no longer reads: format 3 (12/11), or from
+ * before the format byte, when a state began with its network (1 to 3).
+ * The same rule as the engine's `LightWallet::older_format`. Such a state
+ * is read again from the chain; any other must not be taken for an empty
+ * one, since it may hold payments not mined yet.
+ */
+export function olderStateFormat(state: Uint8Array): boolean {
+  const first = state[0];
+  return first !== undefined && first >= 1 && first <= 3;
+}
+
 const normalize = (phrase: string) => phrase.trim().toLowerCase().split(/\s+/).join(" ");
 
 interface WalletStatusJson {
@@ -205,6 +229,7 @@ export class WalletCore {
   private names: { id: string; name: string; order: number }[] = [];
   private active: ActiveWallet | null = null;
   private wallet: WebWallet | null = null;
+  private damaged: CoreState["damaged"] = null;
   private address = { full: "", short: "" };
   private extra: { index: number; full: string; short: string }[] = [];
   /**
@@ -243,6 +268,7 @@ export class WalletCore {
       phase: this.phase,
       wallets: this.names.map(({ id, name }) => ({ id, name })),
       wallet: this.openWallet(),
+      damaged: this.damaged,
       sync: this.sync,
       network: this.network,
       busy: this.busy,
@@ -289,6 +315,23 @@ export class WalletCore {
   private requireOpen(): { wallet: WebWallet; active: ActiveWallet; key: CryptoKey } {
     if (!this.wallet || !this.active || !this.key) throw new CoreError("The wallet is locked");
     return { wallet: this.wallet, active: this.active, key: this.key };
+  }
+
+  /** The key and the wallet chosen: open, or with a saved state it cannot read. */
+  private requireUnlocked(): { active: ActiveWallet; key: CryptoKey } {
+    if (!this.active || !this.key) throw new CoreError("The wallet is locked");
+    return { active: this.active, key: this.key };
+  }
+
+  /** What this browser saved of wallet `id`: nothing, its bytes, or why they cannot be read. */
+  private async savedState(key: CryptoKey, id: string): Promise<Uint8Array | Unreadable | null> {
+    const record = await this.store.state(id);
+    if (!record) return null;
+    try {
+      return await unseal(key, aad.state(id), record.state);
+    } catch {
+      return { unreadable: UNDECRYPTABLE };
+    }
   }
 
   // ---- opening and closing ------------------------------------------------
@@ -361,10 +404,10 @@ export class WalletCore {
         const wanted = await this.store.active();
         const record = records.find((r) => r.id === wanted) ?? records[0]!;
         const secret = await unsealSecret(key, record);
-        const state = await this.store.state(record.id);
+        const state = await this.savedState(key, record.id);
         this.key = key;
         this.names = names;
-        this.open(record, secret, state ? await unseal(key, aad.state(record.id), state.state) : null);
+        this.open(record, secret, state);
       } finally {
         this.busy = null;
         this.emit();
@@ -373,18 +416,36 @@ export class WalletCore {
     });
   }
 
-  /** Builds the WebAssembly wallet and starts following the chain. */
-  private open(record: WalletRecord, secret: WalletSecret, state: Uint8Array | null): void {
+  /**
+   * Builds the WebAssembly wallet and starts following the chain. A saved
+   * state that cannot be read is not taken for an empty one (bug bounty,
+   * 26/12/2026): it may hold the reservations of payments not mined yet,
+   * and the first save would have replaced it. Only a state of a known older
+   * format is read again from the chain as before; any other leaves the
+   * wallet "damaged", untouched, until the person chooses `readAgain`.
+   */
+  private open(record: Pick<WalletRecord, "id" | "order">, secret: WalletSecret, state: Uint8Array | Unreadable | null): void {
     this.close();
-    let wallet: WebWallet;
-    try {
-      wallet = new this.wasm.WebWallet(secret.phrase, NETWORK, state ?? new Uint8Array());
-    } catch {
-      // A saved state this version cannot read: read the chain again.
-      wallet = new this.wasm.WebWallet(secret.phrase, NETWORK, new Uint8Array());
-    }
-    this.wallet = wallet;
     this.active = { id: record.id, order: record.order, secret };
+    let problem = state && !(state instanceof Uint8Array) ? state.unreadable : null;
+    let read: Uint8Array | null = null;
+    let wallet: WebWallet | null = null;
+    if (state instanceof Uint8Array) {
+      try {
+        wallet = new this.wasm.WebWallet(secret.phrase, NETWORK, state);
+        read = state;
+      } catch {
+        // An older version's format: read the chain again, as before.
+        if (!olderStateFormat(state)) problem = UNDECODABLE;
+      }
+    }
+    if (problem) {
+      this.phase = "damaged";
+      this.damaged = { id: record.id, name: secret.name, reason: problem };
+      return;
+    }
+    wallet ??= new this.wasm.WebWallet(secret.phrase, NETWORK, new Uint8Array());
+    this.wallet = wallet;
     // The addresses it had, before reading anything: a state read again
     // from scratch still finds what came to each.
     const want = Math.min(Math.max(secret.addresses ?? 1, 1), MAX_ADDRESSES);
@@ -395,7 +456,7 @@ export class WalletCore {
       this.extra.push({ index, full: wallet.addressAt(index), short: wallet.shortAddressAt(index) });
     }
     this.savedMark = "";
-    this.savedAt = state ? wallet.next() - 1 : -1;
+    this.savedAt = read ? wallet.next() - 1 : -1;
     this.phase = "open";
     this.sync = { state: "syncing" };
     void this.follow(this.generation);
@@ -414,6 +475,7 @@ export class WalletCore {
     this.wallet?.free();
     this.wallet = null;
     this.active = null;
+    this.damaged = null;
     this.address = { full: "", short: "" };
     this.extra = [];
     this.unsent = null;
@@ -436,7 +498,29 @@ export class WalletCore {
       this.close();
       this.key = null;
       this.names = [];
-      if (this.phase === "open") this.phase = "locked";
+      if (this.phase === "open" || this.phase === "damaged") this.phase = "locked";
+      this.emit();
+      return this.snapshot();
+    });
+  }
+
+  /**
+   * Reads the chain again from block 1 for the wallet chosen, with all its
+   * addresses: what the person asks for when its saved state cannot be read,
+   * or to find older payments to an address added later. The state saved
+   * so far is replaced at the first save. Refused while a payment of this
+   * wallet waits: reading from the start forgets which notes it holds.
+   */
+  readAgain(): Promise<CoreState> {
+    return this.exclusive(async () => {
+      const { active } = this.requireUnlocked();
+      if (this.wallet) {
+        const status = JSON.parse(this.wallet.status()) as WalletStatusJson;
+        if (this.unsent || status.pending) {
+          throw new CoreError("Read the chain again once your last payment is mined: reading it from the start forgets which notes that payment holds");
+        }
+      }
+      this.open(active, active.secret, null);
       this.emit();
       return this.snapshot();
     });
@@ -653,14 +737,14 @@ export class WalletCore {
 
   switchWallet(id: string): Promise<CoreState> {
     return this.exclusive(async () => {
-      const { key, active } = this.requireOpen();
+      const { key, active } = this.requireUnlocked();
       if (active.id === id) return this.snapshot();
       const record = (await this.store.wallets()).find((r) => r.id === id);
       if (!record) throw new CoreError("That wallet is not in this browser");
       const secret = await unsealSecret(key, record);
-      const state = await this.store.state(id);
+      const state = await this.savedState(key, id);
       await this.store.write({ active: id });
-      this.open(record, secret, state ? await unseal(key, aad.state(id), state.state) : null);
+      this.open(record, secret, state);
       this.emit();
       return this.snapshot();
     });
@@ -694,8 +778,7 @@ export class WalletCore {
       this.names = this.names.filter((n) => n.id !== id);
       if (active.id === id) {
         const secret = await unsealSecret(key, next);
-        const state = await this.store.state(next.id);
-        this.open(next, secret, state ? await unseal(key, aad.state(next.id), state.state) : null);
+        this.open(next, secret, await this.savedState(key, next.id));
       }
       this.emit();
       return this.snapshot();
@@ -791,7 +874,15 @@ export class WalletCore {
       }
       const states: StateRecord[] = [];
       for (const record of await this.store.states()) {
-        const state = await unseal(key, aad.state(record.id), record.state);
+        let state: Uint8Array;
+        try {
+          state = await unseal(key, aad.state(record.id), record.state);
+        } catch {
+          // A state that cannot be decrypted stays as it is, still unreadable,
+          // for the person to read the chain again (it is not dropped).
+          states.push(record);
+          continue;
+        }
         states.push({ id: record.id, state: await seal(fresh, aad.state(record.id), state) });
       }
       const header = await this.store.header();

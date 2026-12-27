@@ -23,6 +23,7 @@ export const METHODS = [
   "send",
   "resubmit",
   "cancelUnsent",
+  "readAgain",
   "qr",
   "refresh",
 ] as const;
