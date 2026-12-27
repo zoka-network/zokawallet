@@ -23,7 +23,7 @@ import {
 } from "../config";
 import { memoBytes, tagNoteBytes } from "../lib/amount";
 import { parsePaymentText } from "../lib/payment";
-import { ApiError, type Api } from "./api";
+import { ApiError, heldByNode, type Api } from "./api";
 import {
   aad,
   importKey,
@@ -89,7 +89,11 @@ export interface OpenWallet {
   reserved: number;
   maxSendable: number;
   pending: { txid: string; expiry: number } | null;
-  /** A payment proved here that the network has not confirmed receiving. */
+  /**
+   * A payment proved here whose delivery the network has not confirmed: it
+   * may have arrived. Its notes stay reserved until it is mined or, if it
+   * never arrived, until it can no longer be (`pending.expiry`).
+   */
   unsent: string | null;
   /** The other receive addresses of this wallet (point 4 of the 10/11 review). */
   extra: ExtraAddress[];
@@ -150,7 +154,7 @@ export interface Sent {
   amount_atoms: number;
   fee_atoms: number;
   expiry: number;
-  /** False: proved, but the network could not be reached. */
+  /** False: proved, but the network did not confirm receiving it (it may have). */
   delivered: boolean;
 }
 
@@ -203,7 +207,12 @@ export class WalletCore {
   private wallet: WebWallet | null = null;
   private address = { full: "", short: "" };
   private extra: { index: number; full: string; short: string }[] = [];
-  private unsent: { txid: string; bytes: Uint8Array } | null = null;
+  /**
+   * The payment proved here and not confirmed delivered. `uncertain`: an
+   * upload of it may have reached the node, so a refusal of a later copy
+   * proves nothing about it.
+   */
+  private unsent: { txid: string; bytes: Uint8Array; uncertain: boolean } | null = null;
   private record: string | null = null;
   private publishing = false;
   /** After a failed publication, the next try waits (1, 2, 4… 15 minutes). */
@@ -416,13 +425,21 @@ export class WalletCore {
     this.sync = { state: "idle" };
   }
 
-  lock(): CoreState {
-    this.close();
-    this.key = null;
-    this.names = [];
-    if (this.phase === "open") this.phase = "locked";
-    this.emit();
-    return this.snapshot();
+  /**
+   * Closes every wallet and forgets the key. In turn with the other jobs
+   * (bug bounty, 26/12/2026): a lock in the middle of a payment freed the
+   * WebAssembly wallet and dropped the payment under it, and a payment whose
+   * hand-over it interrupted was then reported as delivered.
+   */
+  lock(): Promise<CoreState> {
+    return this.exclusive(async () => {
+      this.close();
+      this.key = null;
+      this.names = [];
+      if (this.phase === "open") this.phase = "locked";
+      this.emit();
+      return this.snapshot();
+    });
   }
 
   private async checkPassword(password: string): Promise<void> {
@@ -864,7 +881,7 @@ export class WalletCore {
         this.emit();
         throw new CoreError(messageOf(error));
       }
-      this.unsent = { txid: proved.txid, bytes };
+      this.unsent = { txid: proved.txid, bytes, uncertain: false };
       await this.saveNow(generation);
       return { ...proved, delivered: await this.deliver(generation) };
     });
@@ -879,20 +896,31 @@ export class WalletCore {
     });
   }
 
-  /** Give up on a payment that never reached the network: its notes return. */
+  /**
+   * Stop sending again a payment whose delivery is unknown. Its notes stay
+   * reserved (bug bounty, 26/12/2026): it may have reached the node, and a
+   * lookup that does not find it is no proof (the node may still be
+   * verifying it). Freed, they would show as available while a block can
+   * still take the payment, and paying again would pay twice. They come
+   * back by themselves once it can no longer be mined (`pending.expiry`).
+   */
   cancelUnsent(): Promise<CoreState> {
     return this.exclusive(async () => {
-      const { wallet } = this.requireOpen();
-      if (this.unsent) {
-        wallet.release();
-        this.unsent = null;
-        await this.saveNow(this.generation);
-      }
+      this.requireOpen();
+      this.unsent = null;
       this.emit();
       return this.snapshot();
     });
   }
 
+  /**
+   * Hands the proved payment to the node. A refusal frees its notes only if
+   * no upload of it can have arrived before. Otherwise (bug bounty,
+   * 26/12/2026) the refusal may be of the copy: the first upload was mined
+   * or waits, and the node refuses the copy for its spent notes. Then the
+   * payment is looked up, and its notes stay reserved whatever the lookup
+   * says, as the node's CLI does (stark_wallet.rs, submit_payment).
+   */
   private async deliver(generation: number): Promise<boolean> {
     const unsent = this.unsent;
     if (!unsent) return true;
@@ -903,12 +931,20 @@ export class WalletCore {
       this.unsent = null;
       return true;
     } catch (error) {
-      if (error instanceof ApiError && error.refused && this.live(generation)) {
+      if (!this.live(generation)) return false;
+      const refusal = error instanceof ApiError && error.refused ? error : null;
+      if (refusal && !unsent.uncertain && !refusal.afterUncertain) {
         // The node checked it and said no: nothing will spend those notes.
         this.wallet!.release();
         this.unsent = null;
         await this.saveNow(generation);
-        throw new CoreError(`The network refused the payment: ${error.message}`);
+        throw new CoreError(`The network refused the payment: ${refusal.message}`);
+      }
+      unsent.uncertain = true;
+      if (refusal && (await this.heldByNode(unsent.txid, generation))) {
+        // Refused as a copy of itself: the first upload is in.
+        this.unsent = null;
+        return true;
       }
       return false;
     } finally {
@@ -916,6 +952,12 @@ export class WalletCore {
       this.emit();
       this.refresh();
     }
+  }
+
+  /** Whether the node says it holds the payment `txid` (a failed lookup: no). */
+  private async heldByNode(txid: string, generation: number): Promise<boolean> {
+    const known = await this.api.transaction(txid, this.controller.signal).catch(() => null);
+    return this.live(generation) && heldByNode(known, txid);
   }
 
   /** `save` for callers already inside `exclusive`. */

@@ -236,6 +236,23 @@ describe("the wallet's pages", () => {
     expect(screen.getByText("ab".repeat(32))).toBeInTheDocument();
   });
 
+  it("says a payment of unknown outcome keeps its coins until it can no longer be mined", async () => {
+    const fake = renderApp(base("open", openWallet({ unsent: "cd".repeat(32), pending: { txid: "cd".repeat(32), expiry: 4450 }, reserved: 1_000_200 })));
+    const banner = await screen.findByRole("alert");
+    expect(banner).toHaveTextContent("the network has not confirmed receiving it: it may have");
+    expect(banner).toHaveTextContent("until they come back at block #4,450");
+    expect(within(banner).queryByRole("button", { name: "Cancel it" })).not.toBeInTheDocument();
+    let resubmits = 0;
+    fake.client.resubmit = async () => (resubmits++, false);
+    fireEvent.click(within(banner).getByRole("button", { name: "Send again" }));
+    expect(await within(banner).findByText("The network has not confirmed it yet. Try again in a while.")).toBeInTheDocument();
+    expect(resubmits).toBe(1);
+    let stopped = 0;
+    fake.client.cancelUnsent = async () => (stopped++, fake.client.current()!);
+    fireEvent.click(within(banner).getByRole("button", { name: "Stop trying" }));
+    await waitFor(() => expect(stopped).toBe(1));
+  });
+
   it("will not start a payment while the last one waits", async () => {
     renderApp(base("open", openWallet({ pending: { txid: "cd".repeat(32), expiry: 4450 } })));
     await screen.findByRole("navigation", { name: "Wallet sections" });

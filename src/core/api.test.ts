@@ -72,8 +72,25 @@ describe("the node's public API", () => {
     const { fetchFn, calls } = fakeFetch([json(422, { error: "spent nullifier" })]);
     const error = await settle(httpApi("https://api.example", fetchFn).submit(new Uint8Array([1]), "ab", undefined)).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(ApiError);
-    expect(error).toMatchObject({ status: 422, message: "spent nullifier", refused: true });
+    expect(error).toMatchObject({ status: 422, message: "spent nullifier", refused: true, afterUncertain: false });
     expect(calls).toHaveLength(1);
+  });
+
+  it("marks a refusal that follows an upload of unknown outcome (bug bounty, 26/12/2026)", async () => {
+    // The first upload's answer is lost and the lookup does not find it yet;
+    // the copy is refused, maybe for the notes the first one spent.
+    const { fetchFn } = fakeFetch([
+      new TypeError("Failed to fetch"),
+      new TypeError("Failed to fetch"),
+      json(404, { error: "not found" }),
+      json(422, { error: "spent nullifier" }),
+    ]);
+    const error = await settle(httpApi("https://api.example", fetchFn).submit(new Uint8Array([1]), "ab", undefined)).catch((e: unknown) => e);
+    expect(error).toMatchObject({ status: 422, refused: true, afterUncertain: true });
+    // A lookup that names another payment, or one the node refused, is not this one held.
+    const other = fakeFetch([new TypeError("Failed to fetch"), new TypeError("Failed to fetch"), json(200, { txid: "cd", status: "pending" }), json(202, { txid: "ab" })]);
+    await settle(httpApi("https://api.example", other.fetchFn).submit(new Uint8Array([1]), "ab", undefined));
+    expect(other.calls).toHaveLength(4);
   });
 
   it("knows an unknown short address from a failure", async () => {

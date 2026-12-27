@@ -1,6 +1,8 @@
 // @vitest-environment node
-// AUDIT (local only, not for main): "Cancel it" on a payment whose delivery
-// is uncertain frees its notes while the node may already hold it.
+// Bug bounty (26/12/2026): "Cancel it" on a payment whose delivery was
+// uncertain freed its notes while the node might already hold it. Now the
+// button stops sending it again and the notes stay reserved until the
+// payment is mined or can no longer be; this is its regression test.
 import { IDBFactory } from "fake-indexeddb";
 import { describe, expect, it } from "vitest";
 import { loadWasm } from "../test/wasm";
@@ -35,7 +37,7 @@ class LossyNode implements Api {
 }
 
 describe("audit: cancelling a payment of unknown outcome", () => {
-  it("frees the reservation while the node holds the payment", async () => {
+  it("keeps the reservation while the node may hold the payment", async () => {
     const releases: number[] = [];
     class Spy extends wasm.WebWallet {
       prove(): string {
@@ -53,16 +55,21 @@ describe("audit: cancelling a payment of unknown outcome", () => {
     const to = other.address();
     other.free();
 
+    // Control: the node holds a copy, and the wallet cannot know it.
     const sent = await core.send(to, 1_000_000n, "");
     const afterSend = core.snapshot().wallet!;
     console.log(`AUDIT: delivered=${sent.delivered}, node holds ${node.held.length} copy, unsent=${afterSend.unsent !== null}`);
     expect(sent.delivered).toBe(false);
     expect(node.held.length).toBe(1);
+    expect(afterSend.unsent).toBe("ab".repeat(32));
 
     await core.cancelUnsent();
-    console.log(`AUDIT: release() calls after "Cancel it" = ${releases.length}; unsent now ${core.snapshot().wallet!.unsent}`);
-    expect(releases.length).toBe(1);
+    console.log(`AUDIT: release() calls after "Stop trying" = ${releases.length}; unsent now ${core.snapshot().wallet!.unsent}`);
+    expect(releases.length).toBe(0);
     expect(core.snapshot().wallet!.unsent).toBeNull();
-    core.lock();
+    // Nothing is sent again.
+    expect(await core.resubmit()).toBe(true);
+    expect(node.held.length).toBe(1);
+    await core.lock();
   });
 });

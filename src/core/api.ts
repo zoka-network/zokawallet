@@ -28,6 +28,12 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /**
+     * A write the node refused after an earlier attempt of the same request
+     * had an unknown outcome (the connection broke after the upload): the
+     * refusal may be of the copy, not of what the first attempt delivered.
+     */
+    readonly afterUncertain = false,
   ) {
     super(message);
   }
@@ -50,6 +56,14 @@ export interface Api {
   publish(record: string, signal?: AbortSignal): Promise<void>;
 }
 
+/**
+ * Whether the node's answer to `GET /transactions/<txid>` says it holds this
+ * payment: waiting in its mempool or in a block. As the node's CLI reads it.
+ */
+export function heldByNode(status: TransactionStatus | null, txid: string): boolean {
+  return !!status && status.txid === txid && (status.status === "pending" || status.status === "confirmed");
+}
+
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
     if (signal?.aborted) return reject(signal.reason);
@@ -69,7 +83,7 @@ const RETRIES = 6;
 const WRITE_RETRIES = 1;
 const MAX_WAIT_MS = 60_000;
 
-async function errorOf(response: Response): Promise<ApiError> {
+async function errorOf(response: Response, afterUncertain = false): Promise<ApiError> {
   let message = `The node answered ${response.status}`;
   try {
     const body = (await response.json()) as { error?: unknown };
@@ -77,7 +91,7 @@ async function errorOf(response: Response): Promise<ApiError> {
   } catch {
     // Not JSON: keep the status.
   }
-  return new ApiError(response.status, message);
+  return new ApiError(response.status, message, afterUncertain);
 }
 
 export function httpApi(base: string, fetchFn: typeof fetch = (...args) => fetch(...args)): Api {
@@ -150,6 +164,11 @@ export function httpApi(base: string, fetchFn: typeof fetch = (...args) => fetch
     transaction,
 
     async submit(tx, txid, signal) {
+      // Bug bounty (26/12/2026): once an attempt may have reached the node,
+      // a refusal of a later copy is marked (`afterUncertain`): the first
+      // copy may be mined already, and the node then refuses the second
+      // for its spent notes. The wallet looks it up before freeing them.
+      let uncertain = false;
       for (let attempt = 0; ; attempt++) {
         let response: Response;
         try {
@@ -162,13 +181,14 @@ export function httpApi(base: string, fetchFn: typeof fetch = (...args) => fetch
         } catch (error) {
           // The upload may have arrived before the connection broke.
           if (signal?.aborted) throw error;
+          uncertain = true;
           const known = await transaction(txid, signal).catch(() => null);
-          if (known) return;
+          if (heldByNode(known, txid)) return;
           if (attempt >= 2) throw error;
           continue;
         }
         if (response.ok) return;
-        const error = await errorOf(response);
+        const error = await errorOf(response, uncertain);
         // Sent twice (the first answer was lost): it is already waiting.
         if (error.status === 422 && /already in mempool/i.test(error.message)) return;
         throw error;

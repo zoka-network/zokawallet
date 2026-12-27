@@ -16,12 +16,23 @@ const RECENT = 6;
 export function Overview({ go }: { go: (tab: Tab) => void }) {
   const { client, state } = useWallet();
   const [open, setOpen] = useState<Movement | null>(null);
+  /** What the last "Send again" got: no answer, or why it failed. */
+  const [retried, setRetried] = useState<string | null>(null);
   const wallet = state?.wallet;
   if (!state || !wallet) return null;
   const total = BigInt(wallet.spendable) + BigInt(wallet.immature) + BigInt(wallet.reserved);
   const syncing = state.sync.state === "syncing" || !wallet.inSync;
   const offline = state.sync.state === "offline";
   const recent = wallet.history.slice(0, RECENT);
+  const sending = state.busy === "sending";
+  const back = wallet.pending ? ` at block #${wallet.pending.expiry.toLocaleString("en")}` : "";
+  const sendAgain = () => {
+    setRetried(null);
+    client.resubmit().then(
+      (delivered) => setRetried(delivered ? null : "The network has not confirmed it yet. Try again in a while."),
+      (error: Error) => setRetried(error.message),
+    );
+  };
 
   return (
     <>
@@ -60,22 +71,25 @@ export function Overview({ go }: { go: (tab: Tab) => void }) {
             <div className="banner amber" role="alert">
               <Icon name="alert" />
               <div className="grow">
-                <p>A payment was proved but has not reached the network.</p>
+                <p>
+                  {`A payment was proved here, but the network has not confirmed receiving it: it may have. Its ${TICKER} stay held until it is mined or, if it never arrived, until they come back${back}.`}
+                </p>
                 <div className="row">
-                  <button type="button" className="btn small" onClick={() => void client.resubmit()}>
-                    Send again
+                  <button type="button" className="btn small" disabled={sending} onClick={sendAgain}>
+                    {sending ? "Sending…" : "Send again"}
                   </button>
-                  <button type="button" className="btn small danger" onClick={() => void client.cancelUnsent()}>
-                    Cancel it
+                  <button type="button" className="btn small" disabled={sending} onClick={() => void client.cancelUnsent()}>
+                    Stop trying
                   </button>
                 </div>
+                {retried && <p className="hint" style={{ marginTop: 10 }}>{retried}</p>}
               </div>
             </div>
           )}
           {wallet.pending && !wallet.unsent && (
             <div className="banner">
               <Icon name="clock" />
-              <p className="grow">Your last payment is waiting for a block. The rest of the balance can be sent once it is mined.</p>
+              <p className="grow">{`Your last payment is waiting for a block. The rest of the balance can be sent once it is mined. If no block takes it, its ${TICKER} come back${back}.`}</p>
             </div>
           )}
           {!wallet.published && (

@@ -153,7 +153,7 @@ describe("the mainnet launch vectors", () => {
         expect(state.wallet?.short, how).toBe(vector.address);
         expect(await sha256(state.wallet!.address), how).toBe(vector.fullSha256);
         expect(await core.revealPhrase(PASSWORD), how).toBe(vector.phrase);
-        core.lock();
+        await core.lock();
       }
       for (const [how, text] of wrong(vector.phrase)) {
         expect(wasm.validPhrase(text), how).toBe(false);

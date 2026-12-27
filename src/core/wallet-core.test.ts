@@ -132,13 +132,13 @@ describe("the wallet core", () => {
     expect(JSON.stringify(states)).not.toContain(full);
     expect(JSON.stringify(node.calls)).not.toContain(incoming);
     expect(await dump(store)).not.toContain(incoming);
-    core.lock();
+    await core.lock();
     expect(() => core.incomingViewKey()).toThrow();
     expect(() => core.viewKey()).toThrow();
     await core.unlock(PASSWORD);
     expect(core.incomingViewKey()).toBe(incoming);
     expect(core.viewKey()).toBe(full);
-    core.lock();
+    await core.lock();
   });
 
   it("creates a wallet whose words and name never reach the storage in the clear", async () => {
@@ -160,14 +160,14 @@ describe("the wallet core", () => {
     expect(kept).not.toContain(phrase);
     for (let i = 1; i < words.length; i++) expect(kept).not.toContain(`${words[i - 1]} ${words[i]}`);
     expect(kept).not.toContain("Savings");
-    core.lock();
+    await core.lock();
   });
 
   it("unlocks with the password only, and a wrong one changes nothing", async () => {
     const { core, factory, states } = await setup();
     const phrase = core.newPhrase();
     const created = await core.create(PASSWORD, "Main", phrase);
-    expect(core.lock().phase).toBe("locked");
+    expect((await core.lock()).phase).toBe("locked");
     await expect(core.unlock("not the password")).rejects.toThrow("Wrong password");
     // The page hears that the attempt ended (it was stuck on "Opening").
     expect(states.at(-1)).toMatchObject({ phase: "locked", busy: null });
@@ -175,7 +175,7 @@ describe("the wallet core", () => {
     expect(again.wallet!.address).toBe(created.wallet!.address);
     expect(await core.revealPhrase(PASSWORD)).toBe(phrase);
     await expect(core.revealPhrase("wrong password!")).rejects.toThrow("Wrong password");
-    core.lock();
+    await core.lock();
 
     // Another tab, the same storage: it starts locked.
     const other = await setup(new FakeNode(), factory);
@@ -207,7 +207,7 @@ describe("the wallet core", () => {
     expect(read.verified).toBe(0);
     expect(node.calls).toContain("checkpoint");
     await until(() => states.at(-1)?.wallet?.publishing === false && node.published.length === 1);
-    core.lock();
+    await core.lock();
 
     // Opened again: block 4 is the next one asked for.
     const later = new FakeNode();
@@ -218,7 +218,7 @@ describe("the wallet core", () => {
     await until(() => later.calls.includes("checkpoint"));
     expect(later.calls.filter((c) => c.startsWith("scan2"))).toEqual([]);
     expect(second.core.snapshot().wallet!.height).toBe(3);
-    second.core.lock();
+    await second.core.lock();
   });
 
   it("adds an address, publishes it and keeps it after locking", async () => {
@@ -235,7 +235,7 @@ describe("the wallet core", () => {
     // Its short form is published like the main one's.
     await until(() => states.at(-1)?.wallet?.extra[0]?.published === true);
     expect(node.published.map((r) => JSON.parse(r).address)).toContain(extra[0]!.full);
-    core.lock();
+    await core.lock();
 
     // Opened again, here or in another tab: the same addresses.
     const again = await setup(new FakeNode(), factory);
@@ -244,8 +244,10 @@ describe("the wallet core", () => {
     for (let i = 2; i < 8; i++) await again.core.addAddress();
     expect(again.core.snapshot().wallet!.canAddAddress).toBe(false);
     await expect(again.core.addAddress()).rejects.toThrow("at most 8");
-    again.core.lock();
-  });
+    // The lock waits its turn: the stamps of the addresses being published
+    // run meanwhile (seconds each).
+    await again.core.lock();
+  }, 180_000);
 
   it("publishes its short address with a stamp found here, and only once", async () => {
     const { core, node, states } = await setup();
@@ -260,7 +262,7 @@ describe("the wallet core", () => {
     core.refresh();
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(node.published).toHaveLength(1);
-    core.lock();
+    await core.lock();
   });
 
   // Decided on 10/12: a full directory drops the entry nobody used for the
@@ -293,7 +295,7 @@ describe("the wallet core", () => {
     core.refresh();
     await until(() => node.published.length === 2);
     expect(wasm.shortOf(JSON.parse(node.published[1]!).address, 2)).toBe(short);
-    core.lock();
+    await core.lock();
   });
 
   it("does not stamp an address a node already knows", async () => {
@@ -306,7 +308,7 @@ describe("the wallet core", () => {
     await core.create(PASSWORD, "Main", phrase);
     await until(() => states.at(-1)?.wallet?.published === true);
     expect(node.published).toEqual([]);
-    core.lock();
+    await core.lock();
   });
 
   it("keeps several wallets, refuses the same one twice and forgets them", async () => {
@@ -326,7 +328,7 @@ describe("the wallet core", () => {
 
     // Locked and opened again: the last one used comes back.
     await core.switchWallet(b.id);
-    core.lock();
+    await core.lock();
     expect((await core.unlock(PASSWORD)).wallet!.address).toBe(b.address);
 
     const left = await core.removeWallet(b.id);
@@ -346,20 +348,20 @@ describe("the wallet core", () => {
     await core.addWallet("Two", core.newPhrase());
     await expect(core.changePassword("wrong password!", "a new password")).rejects.toThrow("Wrong password");
     await core.changePassword(PASSWORD, "a new password");
-    core.lock();
+    await core.lock();
     await expect(core.unlock(PASSWORD)).rejects.toThrow("Wrong password");
     const opened = await core.unlock("a new password");
     expect(opened.wallets).toHaveLength(2);
     await core.switchWallet(opened.wallets[0]!.id);
     expect(await core.revealPhrase("a new password")).toBe(phrase);
-    core.lock();
+    await core.lock();
   });
 
   it("refuses sealed blobs moved between wallets", async () => {
     const { core, store, factory } = await setup();
     await core.create(PASSWORD, "Main", core.newPhrase());
     await core.addWallet("Two", core.newPhrase());
-    core.lock();
+    await core.lock();
     const [one, two] = await store.wallets();
     await store.write({ wallets: [{ ...one!, secret: two!.secret }] });
     const other = await setup(new FakeNode(), factory);
@@ -383,7 +385,7 @@ describe("the wallet core", () => {
     await expect(core.resolve("zqtest2nothing")).rejects.toThrow("not a Zoka Quantic Testnet address");
     bob.free();
     eve.free();
-    core.lock();
+    await core.lock();
   });
 
   it("reads an exchange's integrated address: its short address and its customer code", async () => {
@@ -418,7 +420,7 @@ describe("the wallet core", () => {
     await expect(core.send(exchange.address(), 1_000_000n, "x".repeat(room + 1), "42")).rejects.toThrow(`${room} bytes at most`);
     exchange.free();
     eve.free();
-    core.lock();
+    await core.lock();
   });
 
   it("on the mainnet, shows the address as given and makes its Zoka ID with the code", async () => {
@@ -469,7 +471,7 @@ describe("the wallet core", () => {
     expect(calls).toEqual([{ genesis: null, held: false }]);
     expect(core.snapshot().wallet!.verified).toBe(0);
     expect(states.some((state) => state.sync.state === "offline")).toBe(false);
-    core.lock();
+    await core.lock();
   });
 
   it("on the mainnet, confirms each checkpoint over the build's block 1 and nothing else", async () => {
@@ -502,7 +504,7 @@ describe("the wallet core", () => {
       expect(calls).toEqual([{ genesis, held: "refused" }]);
       expect(states.at(-1)?.sync.error).toBeTruthy();
       expect(core.snapshot().wallet!.verified).toBe(0);
-      core.lock();
+      await core.lock();
     } finally {
       vi.unstubAllEnvs();
       vi.resetModules();
@@ -535,7 +537,7 @@ describe("the wallet core", () => {
       // It holds; the wallet has read nothing up to it yet.
       expect(calls).toEqual([{ genesis, authority: authority.trim(), held: false }]);
       expect(states.some((state) => state.sync.state === "offline")).toBe(false);
-      core.lock();
+      await core.lock();
     } finally {
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();
@@ -552,6 +554,6 @@ describe("the wallet core", () => {
     await expect(core.send(bob.shortAddress(), 1_000_000n, "")).rejects.toThrow("full address");
     await expect(core.send(bob.address(), 1_000_000n, "x".repeat(513))).rejects.toThrow("512 bytes");
     bob.free();
-    core.lock();
+    await core.lock();
   });
 });

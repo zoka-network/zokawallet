@@ -90,7 +90,7 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
   };
 
   const blocked = wallet.unsent
-    ? "A payment still has to reach the network: see the overview."
+    ? "The network has not confirmed receiving your last payment: see the overview."
     : wallet.pending
       ? "Your last payment is waiting for a block. Send again once it is mined."
       : null;
@@ -106,7 +106,7 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
           <span className={`mark${sent.delivered ? "" : " bad"}`}>
             <Icon name={sent.delivered ? "check" : "alert"} />
           </span>
-          <p className="step-title">{sent.delivered ? "Payment sent" : "Proved, not delivered"}</p>
+          <p className="step-title">{sent.delivered ? "Payment sent" : "Delivery not confirmed"}</p>
           <p className="amount-big">
             {formatZka(sent.amount_atoms)}
             <span className="unit" style={{ fontSize: 13, verticalAlign: "middle" }}>
@@ -116,7 +116,7 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
           <p className="muted">
             {sent.delivered
               ? "It joins the chain with the next block, usually within a few minutes."
-              : "The network could not be reached. Send it again from the overview, or cancel it there."}
+              : `The network did not confirm receiving it, so it may have. Its ${TICKER} stay held: send it again from the overview. If it never arrived, they come back at block #${sent.expiry.toLocaleString("en")}.`}
           </p>
         </div>
         <div className="address-box stack">
