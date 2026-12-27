@@ -159,6 +159,21 @@ describe("the wallet's pages", () => {
     expect(section("Overview")).toHaveAttribute("aria-current", "page");
   });
 
+  it("says what it checked of the chain and what it takes on trust (bug bounty, 26/12/2026)", async () => {
+    renderApp(base("open", openWallet()));
+    const note = (await screen.findByText(/^Up to block #4,414, what this browser read matches the latest checkpoint/)).closest("p")!;
+    expect(note).toHaveTextContent(
+      "The 23 blocks after it are taken on trust from the node this wallet reads: this browser does not check proof of work. A payment built on a wrong chain is refused by the network.",
+    );
+    expect(document.body).not.toHaveTextContent(/checked by their work/);
+  });
+
+  it("before any checkpoint, says it all is the node's word", async () => {
+    renderApp(base("open", openWallet({ verified: 0 })));
+    const note = (await screen.findByText(/^No checkpoint the Zoka team signed covers what this browser read yet\./)).closest("p")!;
+    expect(note).toHaveTextContent("Until one does, it is taken on trust from the node this wallet reads: this browser does not check proof of work.");
+  });
+
   it("lists the latest payments on the overview and opens one", async () => {
     const history = [
       { txid: "11".repeat(32), height: 4430, timestamp: 1_762_000_000, kind: "received" as const, amount_atoms: 7_000_000, fee_atoms: 0, memo: "from the web", confirmations: 8 },

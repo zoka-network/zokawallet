@@ -194,10 +194,16 @@ export function Overview({ go }: { go: (tab: Tab) => void }) {
           <p className="stat-hint">Estimated from the difficulty</p>
         </div>
       </div>
+      {/* What the light wallet checks (crates/zoka-pq-pool/src/light.rs): each
+          block against its header, and the chain read against the signed
+          checkpoint. No proof of work: past the checkpoint, the pages are the
+          node's word (bug bounty, 26/12/2026: this said "checked by their work"). */}
       <p className="note" style={{ marginTop: 18 }}>
-        What this browser read is checked against the latest checkpoint the Zoka team signed.
-        {wallet.verified > 0 && wallet.height > wallet.verified
-          ? ` The ${plural(wallet.height - wallet.verified, "block")} after it are checked by their work only.`
+        {wallet.verified > 0
+          ? `Up to block #${wallet.verified.toLocaleString("en")}, what this browser read matches the latest checkpoint the Zoka team signed.`
+          : "No checkpoint the Zoka team signed covers what this browser read yet."}
+        {wallet.height > wallet.verified
+          ? ` ${wallet.verified > 0 ? `The ${plural(wallet.height - wallet.verified, "block")} after it are` : "Until one does, it is"} taken on trust from the node this wallet reads: this browser does not check proof of work. A payment built on a wrong chain is refused by the network.`
           : ""}
         {offline && state.sync.error ? ` Last error: ${state.sync.error}` : ""}
       </p>
