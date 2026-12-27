@@ -203,7 +203,7 @@ export function Overview({ go }: { go: (tab: Tab) => void }) {
           ? `Up to block #${wallet.verified.toLocaleString("en")}, what this browser read matches the latest checkpoint the Zoka team signed.`
           : "No checkpoint the Zoka team signed covers what this browser read yet."}
         {wallet.height > wallet.verified
-          ? ` ${wallet.verified > 0 ? `The ${plural(wallet.height - wallet.verified, "block")} after it are` : "Until one does, it is"} taken on trust from the node this wallet reads: this browser does not check proof of work. A payment built on a wrong chain is refused by the network.`
+          ? ` ${wallet.verified > 0 ? `The ${plural(wallet.height - wallet.verified, "block")} after it ${wallet.height - wallet.verified === 1 ? "is" : "are"}` : "Until one does, it is"} taken on trust from the node this wallet reads: this browser does not check proof of work. A payment built on a wrong chain is refused by the network.`
           : ""}
         {offline && state.sync.error ? ` Last error: ${state.sync.error}` : ""}
       </p>

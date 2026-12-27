@@ -204,6 +204,12 @@ describe("the wallet's pages", () => {
     expect(document.body).not.toHaveTextContent(/checked by their work/);
   });
 
+  it("one block past the checkpoint is one block, not one blocks", async () => {
+    renderApp(base("open", openWallet({ verified: 4436 })));
+    const note = (await screen.findByText(/^Up to block #4,436, what this browser read/)).closest("p")!;
+    expect(note).toHaveTextContent("The 1 block after it is taken on trust from the node this wallet reads");
+  });
+
   it("before any checkpoint, says it all is the node's word", async () => {
     renderApp(base("open", openWallet({ verified: 0 })));
     const note = (await screen.findByText(/^No checkpoint the Zoka team signed covers what this browser read yet\./)).closest("p")!;
