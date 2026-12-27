@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { ApiError, httpApi } from "./api";
+import { ApiError, httpApi, readBoundedBytes } from "./api";
 
 type Reply = Response | Error;
 
@@ -99,5 +99,14 @@ describe("the node's public API", () => {
     expect(await settle(api.resolve("zqshort"))).toBeNull();
     expect(await settle(api.resolve("zqshort"))).toBe("zqfull");
     await expect(settle(api.resolve("zqshort"))).rejects.toMatchObject({ status: 500, refused: false });
+  });
+
+  it("refuses oversized responses whether Content-Length lies or is absent", async () => {
+    const bigHeader = new Response("ok", { headers: { "Content-Length": "100" } });
+    await expect(readBoundedBytes(bigHeader, 10)).rejects.toThrow("too large");
+    const bigStream = new Response(new Uint8Array(64));
+    await expect(readBoundedBytes(bigStream, 32)).rejects.toThrow("too large");
+    const small = new Response(new Uint8Array([1, 2, 3]));
+    expect(await readBoundedBytes(small, 3)).toEqual(new Uint8Array([1, 2, 3]));
   });
 });

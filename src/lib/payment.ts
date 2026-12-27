@@ -12,11 +12,18 @@ const MAX_TEXT = 10_000;
 export function parsePaymentText(text: string): PaymentText {
   const trimmed = text.trim().slice(0, MAX_TEXT);
   const body = trimmed.toLowerCase().startsWith("zoka:") ? trimmed.slice(5) : trimmed;
-  const [rawAddress = "", query = ""] = body.split("?", 2);
+  // Use indexOf rather than split(sep, 2), which drops everything after a
+  // second `?` or `=` (bug bounty, 26/12/2026).
+  const q = body.indexOf("?");
+  const rawAddress = q === -1 ? body : body.slice(0, q);
+  const query = q === -1 ? "" : body.slice(q + 1);
   const address = rawAddress.replace(/^\/\//, "").replace(/\s+/g, "");
   const amount = query
     .split("&")
-    .map((part) => part.split("=", 2))
+    .map((part) => {
+      const eq = part.indexOf("=");
+      return eq === -1 ? [part, undefined] : [part.slice(0, eq), part.slice(eq + 1)];
+    })
     .find(([key]) => key === "amount")?.[1];
   return amount ? { address, amount: decodePart(amount) } : { address };
 }

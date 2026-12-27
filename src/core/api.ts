@@ -94,6 +94,47 @@ async function errorOf(response: Response, afterUncertain = false): Promise<ApiE
   return new ApiError(response.status, message, afterUncertain);
 }
 
+const MAX_JSON_BYTES = 2 * 1024 * 1024;
+const MAX_CHECKPOINT_BYTES = 1024 * 1024;
+const MAX_SCAN_BYTES = 32 * 1024 * 1024;
+
+/** Reads at most `limit` bytes from `response` so an oversized answer cannot exhaust memory. */
+export async function readBoundedBytes(response: Response, limit: number): Promise<Uint8Array> {
+  const length = Number(response.headers?.get?.("Content-Length"));
+  if (Number.isFinite(length) && length > limit) {
+    throw new ApiError(0, "The Zoka node sent a response that is too large");
+  }
+  if (!response.body) {
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > limit) throw new ApiError(0, "The Zoka node sent a response that is too large");
+    return bytes;
+  }
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > limit) {
+        await reader.cancel().catch(() => undefined);
+        throw new ApiError(0, "The Zoka node sent a response that is too large");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return out;
+}
+
 export function httpApi(base: string, fetchFn: typeof fetch = (...args) => fetch(...args)): Api {
   // Busy (429, 503) waits for Retry-After; a lost connection is tried again a
   // few times (the browser reports a refused CORS request the same way, so a
@@ -128,14 +169,14 @@ export function httpApi(base: string, fetchFn: typeof fetch = (...args) => fetch
   async function json<T>(path: string, signal?: AbortSignal): Promise<T> {
     const response = await request(path, { cache: "no-store" }, signal);
     if (!response.ok) throw await errorOf(response);
-    return (await response.json()) as T;
+    return JSON.parse(new TextDecoder().decode(await readBoundedBytes(response, MAX_JSON_BYTES))) as T;
   }
 
   async function transaction(txid: string, signal?: AbortSignal): Promise<TransactionStatus | null> {
     const response = await request(`/transactions/${txid}`, { cache: "no-store" }, signal);
     if (response.status === 404) return null;
     if (!response.ok) throw await errorOf(response);
-    return (await response.json()) as TransactionStatus;
+    return JSON.parse(new TextDecoder().decode(await readBoundedBytes(response, MAX_JSON_BYTES))) as TransactionStatus;
   }
 
   return {
@@ -144,20 +185,20 @@ export function httpApi(base: string, fetchFn: typeof fetch = (...args) => fetch
     async scan2(from, count, signal) {
       const response = await request(`/scan2?from=${from}&count=${count}`, {}, signal);
       if (!response.ok) throw await errorOf(response);
-      return new Uint8Array(await response.arrayBuffer());
+      return readBoundedBytes(response, MAX_SCAN_BYTES);
     },
 
     async checkpoint(signal) {
       const response = await request("/checkpoint", { cache: "no-store" }, signal);
       if (!response.ok) throw await errorOf(response);
-      return response.text();
+      return new TextDecoder().decode(await readBoundedBytes(response, MAX_CHECKPOINT_BYTES));
     },
 
     async resolve(short, signal) {
       const response = await request(`/address/${encodeURIComponent(short)}`, { cache: "no-store" }, signal);
       if (response.status === 404) return null;
       if (!response.ok) throw await errorOf(response);
-      const body = (await response.json()) as { address?: unknown };
+      const body = JSON.parse(new TextDecoder().decode(await readBoundedBytes(response, MAX_JSON_BYTES))) as { address?: unknown };
       return typeof body.address === "string" ? body.address : null;
     },
 

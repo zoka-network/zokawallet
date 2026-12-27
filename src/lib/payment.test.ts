@@ -20,6 +20,11 @@ describe("payment text", () => {
     expect(() => parseZka("1%E0")).toThrow("That is not an amount");
   });
 
+  it("keeps everything after the first ? and = in a payment link", () => {
+    expect(parsePaymentText("zoka:zqtest2abc?memo=hi?there&amount=2.5")).toEqual({ address: "zqtest2abc", amount: "2.5" });
+    expect(parsePaymentText("zoka:zqtest2abc?amount=1=2")).toEqual({ address: "zqtest2abc", amount: "1=2" });
+  });
+
   it("writes the same links", () => {
     expect(paymentLink("zqtest2abc")).toBe("zoka:zqtest2abc");
     expect(parsePaymentText(paymentLink("zqtest2abc", "1.5"))).toEqual({ address: "zqtest2abc", amount: "1.5" });
