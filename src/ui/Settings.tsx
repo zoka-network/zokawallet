@@ -156,7 +156,11 @@ export function Settings({ intent, onIntentDone }: { intent: SettingsIntent; onI
   );
 }
 
-type AddFlow = { step: "choose" } | { step: "words" | "confirm"; phrase: string } | { step: "restore" } | { step: "name"; phrase: string; from: "confirm" | "restore" };
+type AddFlow =
+  | { step: "choose" }
+  | { step: "words" | "confirm"; phrase: string }
+  | { step: "restore" }
+  | { step: "name"; phrase: string; from: "confirm" | "restore"; addresses?: number };
 
 function AddWallet({ onClose }: { onClose: () => void }) {
   const { client, state } = useWallet();
@@ -198,7 +202,9 @@ function AddWallet({ onClose }: { onClose: () => void }) {
           onNext={() => setFlow({ step: "name", phrase: flow.phrase, from: "confirm" })}
         />
       )}
-      {flow.step === "restore" && <RestoreStep onBack={() => setFlow({ step: "choose" })} onNext={(phrase) => setFlow({ step: "name", phrase, from: "restore" })} />}
+      {flow.step === "restore" && (
+        <RestoreStep onBack={() => setFlow({ step: "choose" })} onNext={(phrase, addresses) => setFlow({ step: "name", phrase, from: "restore", addresses })} />
+      )}
       {flow.step === "name" &&
         (busy ? (
           <Working title="Adding the wallet" />
@@ -209,7 +215,7 @@ function AddWallet({ onClose }: { onClose: () => void }) {
               e.preventDefault();
               setBusy(true);
               setError(null);
-              client.addWallet(name, flow.phrase).then(onClose, (err: Error) => {
+              client.addWallet(name, flow.phrase, flow.addresses).then(onClose, (err: Error) => {
                 setBusy(false);
                 setError(err.message);
               });

@@ -249,6 +249,51 @@ describe("the wallet core", () => {
     await again.core.lock();
   }, 180_000);
 
+  // Bug bounty (26/12/2026): a restore opened the main address only, and an
+  // address added later is read from then on.
+  it("restores with every address its words gave out, all there before the first page", async () => {
+    // A node that knows every address already, so none needs a stamp here.
+    const node = new FakeNode();
+    const known = (phrase: string, count: number) => {
+      const probe = new wasm.WebWallet(phrase, 2, new Uint8Array());
+      while (probe.addresses() < count) probe.addAddress();
+      const fulls = Array.from({ length: count }, (_, i) => probe.addressAt(i));
+      fulls.forEach((full, i) => node.directory.set(probe.shortAddressAt(i), full));
+      probe.free();
+      return fulls;
+    };
+    const phrase = wasm.newPhrase();
+    const fulls = known(phrase, 3);
+    const { core, factory } = await setup(node);
+    const created = await core.create(PASSWORD, "Main", phrase, 3);
+    expect(created.wallet!.height).toBe(0);
+    expect(created.wallet!.address).toBe(fulls[0]);
+    expect(created.wallet!.extra.map((a) => [a.index, a.full])).toEqual([
+      [1, fulls[1]],
+      [2, fulls[2]],
+    ]);
+    await core.lock();
+
+    // The count is kept with the words: opened again, the same three.
+    const again = await setup(node, factory);
+    expect((await again.core.unlock(PASSWORD)).wallet!.extra).toHaveLength(2);
+    // Read again on request: from block 1, with all of them.
+    const read = await again.core.readAgain();
+    expect(read).toMatchObject({ phase: "open", wallet: { height: 0 } });
+    expect(read.wallet!.extra.map((a) => a.full)).toEqual(fulls.slice(1));
+    const other = wasm.newPhrase();
+    known(other, 5);
+    expect((await again.core.addWallet("Two", other, 5)).wallet!.extra).toHaveLength(4);
+    for (const wrong of [0, 9, 2.5, Number.NaN]) {
+      await expect(again.core.addWallet("Bad", wasm.newPhrase(), wrong)).rejects.toThrow("1 to 8 addresses");
+    }
+    // Control: without a count, the main address only.
+    const third = wasm.newPhrase();
+    known(third, 1);
+    expect((await again.core.addWallet("Three", third)).wallet!.extra).toEqual([]);
+    await again.core.lock();
+  });
+
   it("publishes its short address with a stamp found here, and only once", async () => {
     const { core, node, states } = await setup();
     const state = await core.create(PASSWORD, "Main", core.newPhrase());

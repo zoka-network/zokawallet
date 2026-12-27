@@ -12,6 +12,7 @@ import {
   CHECKPOINT_GENESIS,
   KDF,
   MAINNET,
+  MAX_ADDRESSES,
   MEMO_BYTES,
   MIN_PASSWORD,
   NETWORK,
@@ -111,8 +112,7 @@ export interface ExtraAddress {
   published: boolean;
 }
 
-/** How many addresses one wallet can have, the main one included. */
-export const MAX_ADDRESSES = 8;
+export { MAX_ADDRESSES };
 
 export interface CoreState {
   /** "damaged": unlocked, but the chosen wallet's saved state cannot be read (see `damaged`). */
@@ -355,19 +355,24 @@ export class WalletCore {
     return importKey(this.wasm.deriveKey(password, kdf.salt, kdf.memoryKib, kdf.iterations));
   }
 
-  /** The first wallet of this browser, and the password that seals it. */
-  create(password: string, name: string, phrase: string): Promise<CoreState> {
+  /**
+   * The first wallet of this browser, and the password that seals it.
+   * `addresses`: how many receive addresses the words already gave out (a
+   * restored wallet), all read from block 1.
+   */
+  create(password: string, name: string, phrase: string, addresses = 1): Promise<CoreState> {
     return this.exclusive(async () => {
       if (await this.store.header()) throw new CoreError("This browser already has wallets: unlock them first");
       if (password.length < MIN_PASSWORD) throw new CoreError(`Use a password of ${MIN_PASSWORD} characters or more`);
       if (!this.wasm.validPhrase(phrase)) throw new CoreError("Those are not 24 valid recovery words");
+      checkAddresses(addresses);
       this.busy = "creating";
       this.emit();
       try {
         const kdf: KdfParams = { memoryKib: KDF.memoryKib, iterations: KDF.iterations, salt: randomBytes(16) };
         const key = await this.deriveKey(password, kdf);
         const id = randomId();
-        const secret: WalletSecret = { name: cleanName(name), phrase: normalize(phrase), created: this.now(), published: false };
+        const secret: WalletSecret = { name: cleanName(name), phrase: normalize(phrase), created: this.now(), published: false, addresses };
         const record: WalletRecord = { id, order: 0, secret: await sealSecret(key, id, secret) };
         await this.store.write({
           header: { version: 1, kdf, check: await sealCheck(key), created: this.now() },
@@ -712,11 +717,12 @@ export class WalletCore {
 
   // ---- several wallets ----------------------------------------------------
 
-  /** Another wallet in this browser (new words or restored ones), opened. */
-  addWallet(name: string, phrase: string): Promise<CoreState> {
+  /** Another wallet in this browser (new words or restored ones, with `addresses` as in `create`), opened. */
+  addWallet(name: string, phrase: string, addresses = 1): Promise<CoreState> {
     return this.exclusive(async () => {
       const { key } = this.requireOpen();
       if (!this.wasm.validPhrase(phrase)) throw new CoreError("Those are not 24 valid recovery words");
+      checkAddresses(addresses);
       const records = await this.store.wallets();
       for (const record of records) {
         if ((await unsealSecret(key, record)).phrase === normalize(phrase)) {
@@ -725,7 +731,7 @@ export class WalletCore {
       }
       const id = randomId();
       const order = Math.max(-1, ...records.map((r) => r.order)) + 1;
-      const secret: WalletSecret = { name: cleanName(name), phrase: normalize(phrase), created: this.now(), published: false };
+      const secret: WalletSecret = { name: cleanName(name), phrase: normalize(phrase), created: this.now(), published: false, addresses };
       const record: WalletRecord = { id, order, secret: await sealSecret(key, id, secret) };
       await this.store.write({ wallets: [record], active: id });
       this.names.push({ id, name: secret.name, order });
@@ -818,7 +824,8 @@ export class WalletCore {
    * Another receive address (point 4 of the 10/11 review): whoever pays two
    * of them cannot tell they paid one wallet. Payments to it are found from
    * the next block on, so it is made before it is given out; its short form
-   * is published right after.
+   * is published right after. If the words gave it out before (in another
+   * app), what came to it earlier appears after `readAgain`.
    */
   async addAddress(): Promise<CoreState> {
     const generation = this.generation;
@@ -1061,6 +1068,18 @@ export class WalletCore {
 
   qr(text: string): Uint8Array {
     return this.wasm.qrMatrix(text);
+  }
+}
+
+/**
+ * Bug bounty (26/12/2026): a restored wallet opened with its main address
+ * only, and an address added later is read from then on, so payments the
+ * words had received at their other addresses never appeared. A restore
+ * says how many there were, and they are all read from block 1.
+ */
+function checkAddresses(addresses: number): void {
+  if (!Number.isInteger(addresses) || addresses < 1 || addresses > MAX_ADDRESSES) {
+    throw new CoreError(`A wallet has 1 to ${MAX_ADDRESSES} addresses`);
   }
 }
 

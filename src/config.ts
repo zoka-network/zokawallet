@@ -86,6 +86,11 @@ export const ATOMS = 10n ** BigInt(DECIMALS);
 export const MAX_SUPPLY_ATOMS = 23_000_000n * ATOMS;
 /** Memo bytes a payment carries (UTF-8). */
 export const MEMO_BYTES = 512;
+/**
+ * How many receive addresses one wallet can have, the main one included:
+ * the accounts 0 to 7 of its words (the engine's `MAX_ADDRESSES`).
+ */
+export const MAX_ADDRESSES = 8;
 
 /**
  * Argon2id for the key that seals the recovery words: 64 MiB and three passes,

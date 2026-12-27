@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { MAINNET, MIN_PASSWORD, NETWORK_NAME, TICKER } from "../config";
+import { useEffect, useId, useMemo, useState, type ReactNode } from "react";
+import { MAINNET, MAX_ADDRESSES, MIN_PASSWORD, NETWORK_NAME, TICKER } from "../config";
 import { PublicFrame } from "./Frame";
 import { Dialog, Field, Icon, PasswordInput, Working } from "./components";
 import { useWallet } from "./context";
@@ -126,14 +126,15 @@ export function ConfirmStep({ phrase, onNext, onBack }: { phrase: string; onNext
   );
 }
 
-export function RestoreStep({ onNext, onBack }: { onNext: (phrase: string) => void; onBack: () => void }) {
+export function RestoreStep({ onNext, onBack }: { onNext: (phrase: string, addresses: number) => void; onBack: () => void }) {
   const { client } = useWallet();
   const [text, setText] = useState("");
+  const [addresses, setAddresses] = useState(1);
   const [error, setError] = useState<string | null>(null);
   const count = text.trim() ? text.trim().split(/\s+/).length : 0;
   const submit = async () => {
     const phrase = text.trim().toLowerCase().split(/\s+/).join(" ");
-    if (await client.validPhrase(phrase)) onNext(phrase);
+    if (await client.validPhrase(phrase)) onNext(phrase, addresses);
     else setError(count === 24 ? "Those words do not form a valid recovery phrase. Check each one." : "Enter all 24 words.");
   };
   return (
@@ -163,12 +164,53 @@ export function RestoreStep({ onNext, onBack }: { onNext: (phrase: string) => vo
           />
         )}
       </Field>
+      <AddressCount value={addresses} onChange={setAddresses} />
       <StepActions onBack={onBack}>
         <button type="submit" className="btn primary wide" disabled={count === 0}>
           Continue
         </button>
       </StepActions>
     </form>
+  );
+}
+
+/**
+ * How many receive addresses the words gave out, the main one included
+ * (bug bounty, 26/12/2026): all of them are read from block 1, so payments
+ * to the extra ones appear too. An address added later is read from then on.
+ */
+function AddressCount({ value, onChange }: { value: number; onChange: (count: number) => void }) {
+  const label = useId();
+  return (
+    <div className="field">
+      <div className="field-head">
+        <span className="label" id={label}>
+          Addresses used
+        </span>
+        <span className="hint">
+          {value} of {MAX_ADDRESSES}
+        </span>
+      </div>
+      <div className="count-pills" role="radiogroup" aria-labelledby={label}>
+        {Array.from({ length: MAX_ADDRESSES }, (_, i) => i + 1).map((count) => (
+          <button
+            key={count}
+            type="button"
+            role="radio"
+            aria-checked={count === value}
+            aria-label={`${count} ${count === 1 ? "address" : "addresses"}`}
+            className={`btn small${count === value ? " primary" : ""}`}
+            onClick={() => onChange(count)}
+          >
+            {count}
+          </button>
+        ))}
+      </div>
+      <p className="hint">
+        If these words gave out more receive addresses in ZSilent, ZKAPriv or another browser, choose how many in all,
+        the main one included: payments to each are read from the start. Most wallets have 1.
+      </p>
+    </div>
   );
 }
 
@@ -291,7 +333,7 @@ type Flow =
   | { step: "welcome" }
   | { step: "words" | "confirm"; phrase: string }
   | { step: "restore" }
-  | { step: "password"; phrase: string; from: "confirm" | "restore" };
+  | { step: "password"; phrase: string; from: "confirm" | "restore"; addresses?: number };
 
 export function Welcome() {
   const { client, state } = useWallet();
@@ -323,7 +365,7 @@ export function Welcome() {
     return (
       <AuthPage compact step={{ at: 1, of: 2, name: "Recovery words" }}>
         <h2 className="step-title">Restore a wallet</h2>
-        <RestoreStep onBack={() => setFlow({ step: "welcome" })} onNext={(phrase) => setFlow({ step: "password", phrase, from: "restore" })} />
+        <RestoreStep onBack={() => setFlow({ step: "welcome" })} onNext={(phrase, addresses) => setFlow({ step: "password", phrase, from: "restore", addresses })} />
       </AuthPage>
     );
   }
@@ -338,7 +380,7 @@ export function Welcome() {
           onBack={() => setFlow(restoring ? { step: "restore" } : { step: "confirm", phrase: flow.phrase })}
           onDone={(password, name) => {
             setError(null);
-            client.create(password, name, flow.phrase).catch((e: Error) => setError(e.message));
+            client.create(password, name, flow.phrase, flow.addresses).catch((e: Error) => setError(e.message));
           }}
         />
       </AuthPage>

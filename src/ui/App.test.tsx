@@ -63,8 +63,8 @@ function fakeClient(initial: CoreState) {
     init: async () => state,
     newPhrase: async () => PHRASE,
     validPhrase: async (p) => p === PHRASE,
-    create: async (password, name, phrase) => {
-      calls.push(`create:${password}:${name}:${phrase === PHRASE}`);
+    create: async (password, name, phrase, addresses) => {
+      calls.push(`create:${password}:${name}:${phrase === PHRASE}:${addresses ?? 1}`);
       return set(base("open", openWallet({ name: name || "Wallet" })));
     },
     unlock: async (password) => {
@@ -73,7 +73,10 @@ function fakeClient(initial: CoreState) {
       return set(base("open", openWallet()));
     },
     lock: async () => set(base("locked")),
-    addWallet: async () => state,
+    addWallet: async (name, phrase, addresses) => {
+      calls.push(`addWallet:${name}:${phrase === PHRASE}:${addresses ?? 1}`);
+      return state;
+    },
     switchWallet: async () => state,
     renameWallet: async () => state,
     removeWallet: async () => state,
@@ -137,7 +140,38 @@ describe("the wallet's pages", () => {
     fireEvent.change(screen.getByLabelText("Repeat the password"), { target: { value: "a long password" } });
     fireEvent.click(screen.getByRole("button", { name: "Create wallet" }));
     await screen.findByRole("navigation", { name: "Wallet sections" });
-    expect(calls).toEqual(["create:a long password:Savings:true"]);
+    expect(calls).toEqual(["create:a long password:Savings:true:1"]);
+  });
+
+  it("restores a wallet with the addresses its words gave out (bug bounty, 26/12/2026)", async () => {
+    const { calls } = renderApp(base("empty"));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore with 24 words" }));
+    fireEvent.change(screen.getByLabelText("Recovery words"), { target: { value: PHRASE } });
+    const count = screen.getByRole("radiogroup", { name: "Addresses used" });
+    expect(within(count).getAllByRole("radio")).toHaveLength(8);
+    expect(within(count).getByRole("radio", { name: "1 address" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText(/payments to each are read from the start/)).toBeInTheDocument();
+    fireEvent.click(within(count).getByRole("radio", { name: "3 addresses" }));
+    expect(within(count).getByRole("radio", { name: "3 addresses" })).toHaveAttribute("aria-checked", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.change(await screen.findByLabelText("Password"), { target: { value: "a long password" } });
+    fireEvent.change(screen.getByLabelText("Repeat the password"), { target: { value: "a long password" } });
+    fireEvent.click(screen.getByRole("button", { name: "Create wallet" }));
+    await screen.findByRole("navigation", { name: "Wallet sections" });
+    expect(calls).toEqual(["create:a long password::true:3"]);
+  });
+
+  it("restores another wallet from Settings with its addresses", async () => {
+    const fake = renderApp(base("open", openWallet()));
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add a wallet" }));
+    const dialog = await screen.findByRole("dialog", { name: "Add a wallet" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Restore with 24 words" }));
+    fireEvent.change(within(screen.getByRole("dialog")).getByLabelText("Recovery words"), { target: { value: PHRASE } });
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("radio", { name: "2 addresses" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add wallet" }));
+    await waitFor(() => expect(fake.calls).toContain("addWallet:Wallet 2:true:2"));
   });
 
   it("unlocks, and says so when the password is wrong", async () => {
@@ -302,6 +336,19 @@ describe("the wallet's pages", () => {
     expect(screen.getByText("zqtest2short")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /Full address/ }));
     expect(screen.getByRole("button", { name: "Copy full address" })).toBeInTheDocument();
+  });
+
+  it("after adding an address to a wallet that read the chain, offers to read it again", async () => {
+    const fake = renderApp(base("open", openWallet()));
+    await screen.findByRole("navigation", { name: "Wallet sections" });
+    fireEvent.click(section("Receive"));
+    fake.client.addAddress = async () =>
+      fake.set(base("open", openWallet({ extra: [{ index: 1, full: "zqtest2" + "E".repeat(1700), short: "zqtest2second", published: false }] })));
+    fireEvent.click(screen.getByRole("button", { name: "New address" }));
+    const notice = await screen.findByText(/^Address #1 is read from now on\. If these words gave it out before/);
+    expect(notice).toHaveTextContent("appear only after reading the chain again from the start");
+    fireEvent.click(screen.getByRole("button", { name: "Read the chain again" }));
+    await waitFor(() => expect(fake.calls).toContain("readAgain"));
   });
 
   it("lists the other addresses, shows one's QR and adds another", async () => {

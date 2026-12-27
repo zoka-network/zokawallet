@@ -10,10 +10,10 @@ export interface WalletClient {
   init(): Promise<CoreState>;
   newPhrase(): Promise<string>;
   validPhrase(phrase: string): Promise<boolean>;
-  create(password: string, name: string, phrase: string): Promise<CoreState>;
+  create(password: string, name: string, phrase: string, addresses?: number): Promise<CoreState>;
   unlock(password: string): Promise<CoreState>;
   lock(): Promise<CoreState>;
-  addWallet(name: string, phrase: string): Promise<CoreState>;
+  addWallet(name: string, phrase: string, addresses?: number): Promise<CoreState>;
   switchWallet(id: string): Promise<CoreState>;
   renameWallet(id: string, name: string): Promise<CoreState>;
   removeWallet(id: string): Promise<CoreState>;
@@ -76,10 +76,10 @@ export function workerClient(worker: Worker): WalletClient {
     init: () => call("init"),
     newPhrase: () => call("newPhrase"),
     validPhrase: (phrase) => call("validPhrase", phrase),
-    create: (password, name, phrase) => call("create", password, name, phrase),
+    create: (password, name, phrase, addresses) => call("create", password, name, phrase, addresses),
     unlock: (password) => call("unlock", password),
     lock: () => call("lock"),
-    addWallet: (name, phrase) => call("addWallet", name, phrase),
+    addWallet: (name, phrase, addresses) => call("addWallet", name, phrase, addresses),
     switchWallet: (id) => call("switchWallet", id),
     renameWallet: (id, name) => call("renameWallet", id, name),
     removeWallet: (id) => call("removeWallet", id),

@@ -84,16 +84,37 @@ function MoreAddresses() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState<number | null>(null);
+  /**
+   * The address just added to a wallet that had read the chain already (bug
+   * bounty, 26/12/2026): it is read from now on, so if the words gave it out
+   * before, what it got then appears only after reading the chain again.
+   */
+  const [late, setLate] = useState<number | null>(null);
+  const [reading, setReading] = useState(false);
   const wallet = state?.wallet;
   if (!wallet) return null;
   const add = () => {
     setBusy(true);
     setError(null);
+    const read = wallet.height > 0;
     client
       .addAddress()
-      .then((next) => setShown(next.wallet?.extra.at(-1)?.index ?? null))
+      .then((next) => {
+        const index = next.wallet?.extra.at(-1)?.index ?? null;
+        setShown(index);
+        setLate(read ? index : null);
+      })
       .catch((e: Error) => setError(e.message))
       .finally(() => setBusy(false));
+  };
+  const readAgain = () => {
+    setReading(true);
+    setError(null);
+    client
+      .readAgain()
+      .then(() => setLate(null))
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setReading(false));
   };
   const current = wallet.extra.find((a) => a.index === shown);
   return (
@@ -122,6 +143,24 @@ function MoreAddresses() {
             {!a.published && <span className="hint">activating…</span>}
           </div>
         ))}
+        {late !== null && (
+          <div className="banner" role="status">
+            <Icon name="light" />
+            <div className="grow">
+              <p>
+                {`Address #${late} is read from now on. If these words gave it out before (in ZSilent, ZKAPriv or another browser), the payments it got then appear only after reading the chain again from the start, which takes a few minutes.`}
+              </p>
+              <div className="row">
+                <button type="button" className="btn small" disabled={reading} onClick={readAgain}>
+                  {reading ? "Starting…" : "Read the chain again"}
+                </button>
+                <button type="button" className="btn small" onClick={() => setLate(null)}>
+                  Not now
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {current && (
           <>
             <div className="qr-panel">

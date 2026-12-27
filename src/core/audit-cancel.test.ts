@@ -72,4 +72,27 @@ describe("audit: cancelling a payment of unknown outcome", () => {
     expect(node.held.length).toBe(1);
     await core.lock();
   });
+
+  it("will not read the chain again while a payment's delivery is unknown", async () => {
+    class Spy extends wasm.WebWallet {
+      prove(): string {
+        return JSON.stringify({ txid: "ab".repeat(32), fee_atoms: 200, amount_atoms: "1000000" });
+      }
+      lastTransaction(): Uint8Array { return new Uint8Array([1, 2, 3]); }
+    }
+    const node = new LossyNode();
+    const store = await VaultStore.open(new IDBFactory());
+    const core = new WalletCore({ wasm: { ...wasm, WebWallet: Spy }, api: node, store, emit: () => {} });
+    await core.init();
+    await core.create("correct horse battery", "audit", wasm.newPhrase());
+    const other = new wasm.WebWallet(wasm.newPhrase(), NETWORK, new Uint8Array());
+    const to = other.address();
+    other.free();
+    expect((await core.send(to, 1_000_000n, "")).delivered).toBe(false);
+    // Reading from the start would forget which notes it holds.
+    await expect(core.readAgain()).rejects.toThrow("once your last payment is mined");
+    expect(core.snapshot().wallet!.unsent).toBe("ab".repeat(32));
+    expect(node.held.length).toBe(1);
+    await core.lock();
+  });
 });
