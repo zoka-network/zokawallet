@@ -90,6 +90,10 @@ export interface OpenWallet {
   immature: number;
   reserved: number;
   maxSendable: number;
+  maxSendableAll?: number;
+  maxSendableAllTxs?: number;
+  maxSendableAllFee?: number;
+  spendableNotes?: number;
   pending: { txid: string; expiry: number } | null;
   /**
    * A payment proved here whose delivery the network has not confirmed: it
@@ -125,6 +129,7 @@ export interface CoreState {
   sync: { state: "idle" | "syncing" | "offline"; error?: string };
   network: { height: number; hashrate: number; checkpoint: number; targetSecs: number; seen: number } | null;
   busy: null | "unlocking" | "creating" | "proving" | "sending";
+  sendProgress?: { step: number; total: number; phase: "proving" | "sending" } | null;
 }
 
 export interface Recipient {
@@ -150,11 +155,20 @@ export interface Quote {
   enough: boolean;
   fee_atoms?: number;
   inputs?: number;
+  transactions?: number;
+  tx_fees_atoms?: number[];
+  per_tx_limit_atoms?: number;
+  max_sendable_all_atoms?: number;
+  max_sendable_all_txs?: number;
+  spendable_notes?: number;
+  note?: string;
   reason?: string;
 }
 
 export interface Sent {
   txid: string;
+  txids?: string[];
+  transactions?: number;
   amount_atoms: number;
   fee_atoms: number;
   expiry: number;
@@ -213,6 +227,10 @@ interface WalletStatusJson {
   immature_atoms: number;
   reserved_atoms: number;
   max_sendable_atoms: number;
+  max_sendable_all_atoms?: number;
+  max_sendable_all_txs?: number;
+  max_sendable_all_fee_atoms?: number;
+  spendable_notes?: number;
   verified: number;
   pending: { txid: string; expiry: number } | null;
   history: Movement[];
@@ -228,6 +246,7 @@ export class WalletCore {
 
   private phase: CoreState["phase"] = "loading";
   private busy: CoreState["busy"] = null;
+  private sendProgress: CoreState["sendProgress"] = null;
   private sync: CoreState["sync"] = { state: "idle" };
   private network: CoreState["network"] = null;
 
@@ -279,6 +298,7 @@ export class WalletCore {
       sync: this.sync,
       network: this.network,
       busy: this.busy,
+      sendProgress: this.sendProgress,
     };
   }
 
@@ -301,6 +321,10 @@ export class WalletCore {
       immature: status.immature_atoms,
       reserved: status.reserved_atoms,
       maxSendable: status.max_sendable_atoms,
+      ...(status.max_sendable_all_atoms !== undefined ? { maxSendableAll: status.max_sendable_all_atoms } : {}),
+      ...(status.max_sendable_all_txs !== undefined ? { maxSendableAllTxs: status.max_sendable_all_txs } : {}),
+      ...(status.max_sendable_all_fee_atoms !== undefined ? { maxSendableAllFee: status.max_sendable_all_fee_atoms } : {}),
+      ...(status.spendable_notes !== undefined ? { spendableNotes: status.spendable_notes } : {}),
       pending: status.pending,
       unsent: this.unsent?.txid ?? null,
       extra: this.extra.map((a) => ({ ...a, published: (this.active!.secret.publishedExtra ?? []).includes(a.index) })),
@@ -982,7 +1006,73 @@ export class WalletCore {
           throw new CoreError(messageOf(error));
         }
       }
+      const multiCapable = typeof (wallet as { planMulti?: unknown; proveNext?: unknown }).planMulti === "function"
+        && typeof (wallet as { proveNext?: unknown }).proveNext === "function";
+      const quote = multiCapable ? (JSON.parse(wallet.quote(amountAtoms)) as Quote) : null;
+      if (multiCapable && quote && quote.enough && (quote.transactions ?? 1) > 1) {
+        const w = wallet as unknown as {
+          planMulti(to: string, amountAtoms: bigint, memo: string): string;
+          proveNext(): string;
+          clearQueue?(): void;
+          lastTransaction(): Uint8Array;
+        };
+        const total = quote.transactions!;
+        this.busy = "proving";
+        this.sendProgress = { step: 1, total, phase: "proving" };
+        this.emit();
+        const txids: string[] = [];
+        let totalFee = 0;
+        let totalAmount = 0;
+        let lastExpiry = 0;
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 30));
+          w.planMulti(to, amountAtoms, note);
+          for (let i = 0; i < total; i++) {
+            const step = i + 1;
+            this.busy = "proving";
+            this.sendProgress = { step, total, phase: "proving" };
+            this.emit();
+            await new Promise((resolve) => setTimeout(resolve, 16));
+            const proved = JSON.parse(w.proveNext()) as Omit<Sent, "delivered">;
+            const bytes = w.lastTransaction();
+            this.unsent = { txid: proved.txid, bytes, uncertain: false };
+            await this.saveNow(generation);
+            this.sendProgress = { step, total, phase: "sending" };
+            this.emit();
+            const delivered = await this.deliver(generation);
+            if (!delivered) {
+              w.clearQueue?.();
+              const prefix = txids.length > 0 ? `Sent ${txids.length} of ${total} transactions before step ${step} could not be confirmed. ` : "";
+              throw new CoreError(`${prefix}The network did not confirm step ${step}; its funds stay reserved until mined or expired.`);
+            }
+            txids.push(proved.txid);
+            totalFee += proved.fee_atoms;
+            totalAmount += proved.amount_atoms;
+            lastExpiry = proved.expiry;
+          }
+          return {
+            txid: txids[0] ?? "",
+            txids,
+            transactions: txids.length,
+            amount_atoms: totalAmount,
+            fee_atoms: totalFee,
+            expiry: lastExpiry,
+            delivered: true,
+          };
+        } catch (error) {
+          w.clearQueue?.();
+          if (txids.length > 0 && error instanceof CoreError && !error.message.includes("transactions")) {
+            throw new CoreError(`Sent ${txids.length} of ${total} transactions (${txids.join(", ")}) before step ${txids.length + 1} failed: ${error.message}`);
+          }
+          throw error instanceof CoreError ? error : new CoreError(messageOf(error));
+        } finally {
+          this.busy = null;
+          this.sendProgress = null;
+          this.emit();
+        }
+      }
       this.busy = "proving";
+      this.sendProgress = null;
       this.emit();
       let proved: Omit<Sent, "delivered">;
       let bytes: Uint8Array;

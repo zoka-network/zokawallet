@@ -10,7 +10,7 @@ import { ZokaIdRow } from "./ZokaId";
 
 type Step =
   | { step: "form" }
-  | { step: "review"; recipient: Recipient; amount: bigint; fee: bigint; memo: string }
+  | { step: "review"; recipient: Recipient; amount: bigint; fee: bigint; transactions: number; memo: string }
   | { step: "working" }
   | { step: "done"; sent: Sent }
   | { step: "failed"; error: string };
@@ -75,7 +75,7 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
         setError({ field: "amount", text: quote.reason ?? `Not enough ${TICKER} for this payment` });
         return;
       }
-      setFlow({ step: "review", recipient, amount: atoms, fee: BigInt(quote.fee_atoms ?? 0), memo });
+      setFlow({ step: "review", recipient, amount: atoms, fee: BigInt(quote.fee_atoms ?? 0), transactions: Math.max(1, quote.transactions ?? 1), memo });
     } finally {
       setChecking(false);
     }
@@ -100,13 +100,17 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
     body = <SendWorking />;
   } else if (flow.step === "done") {
     const { sent } = flow;
+    const txids = sent.txids && sent.txids.length > 0 ? sent.txids : [sent.txid];
+    const txCount = Math.max(1, sent.transactions ?? txids.length);
     body = (
       <div className="panel-body stack">
         <div className="working" style={{ padding: "20px 0 6px" }}>
           <span className={`mark${sent.delivered ? "" : " bad"}`}>
             <Icon name={sent.delivered ? "check" : "alert"} />
           </span>
-          <p className="step-title">{sent.delivered ? "Payment sent" : "Delivery not confirmed"}</p>
+          <p className="step-title">
+            {sent.delivered ? (txCount > 1 ? `${txCount} transactions sent` : "Payment sent") : "Delivery not confirmed"}
+          </p>
           <p className="amount-big">
             {formatZka(sent.amount_atoms)}
             <span className="unit" style={{ fontSize: 13, verticalAlign: "middle" }}>
@@ -115,20 +119,30 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
           </p>
           <p className="muted">
             {sent.delivered
-              ? "It joins the chain with the next block, usually within a few minutes."
+              ? txCount > 1
+                ? "Every transaction was accepted and joins the chain over the next blocks."
+                : "It joins the chain with the next block, usually within a few minutes."
               : `The network did not confirm receiving it, so it may have. Its ${TICKER} stay held: send it again from the overview. If it never arrived, they come back at block #${sent.expiry.toLocaleString("en")}.`}
           </p>
         </div>
         <div className="address-box stack">
-          <p className="label">Payment id</p>
-          <p className="mono">{sent.txid}</p>
-          <div className="actions start">
-            <CopyButton text={sent.txid} label="Copy id" small />
-            <a className="btn small" href={`${EXPLORER}/search/${sent.txid}`} target="_blank" rel="noreferrer noopener">
-              View on ZokaScan
-              <Icon name="external" />
-            </a>
-          </div>
+          <p className="label">{txCount > 1 ? `Payment ids (${txCount})` : "Payment id"}</p>
+          {txids.slice(0, 6).map((id) => (
+            <div key={id} className="row" style={{ gap: 8, justifyContent: "space-between", alignItems: "center" }}>
+              <p className="mono" style={{ fontSize: 12, wordBreak: "break-all" }}>{id}</p>
+              <CopyButton text={id} label="Copy" small />
+            </div>
+          ))}
+          {txids.length > 6 && <p className="hint">…and {txids.length - 6} more in Activity.</p>}
+          {txids.length === 1 && (
+            <div className="actions start">
+              <CopyButton text={sent.txid} label="Copy id" small />
+              <a className="btn small" href={`${EXPLORER}/search/${sent.txid}`} target="_blank" rel="noreferrer noopener">
+                View on ZokaScan
+                <Icon name="external" />
+              </a>
+            </div>
+          )}
         </div>
         <div className="actions">
           <button type="button" className="btn" onClick={onActivity}>
@@ -195,7 +209,13 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
           )}
           <dt>Amount</dt>
           <dd>{formatZka(flow.amount)} {TICKER}</dd>
-          <dt>Network fee</dt>
+          {flow.transactions > 1 && (
+            <>
+              <dt>Transactions</dt>
+              <dd>{flow.transactions} automatic (up to 8 notes each)</dd>
+            </>
+          )}
+          <dt>{flow.transactions > 1 ? "Total fee" : "Network fee"}</dt>
           <dd>{formatZka(flow.fee)} {TICKER}</dd>
           <dt>Total</dt>
           <dd className="total">{formatZka(total)} {TICKER}</dd>
@@ -206,7 +226,11 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
             </>
           )}
         </dl>
-        <p className="hint">The payment's proof is made in this browser and takes a few seconds: keep this tab open. Only the proved payment is sent to the network.</p>
+        <p className="hint">
+          {flow.transactions > 1
+            ? `This payment splits automatically into ${flow.transactions} transactions. Keep this tab open until every proof finishes; each accepted step is saved immediately.`
+            : "The payment's proof is made in this browser and takes a few seconds: keep this tab open. Only the proved payment is sent to the network."}
+        </p>
         <div className="actions">
           <button type="button" className="btn" onClick={() => setFlow({ step: "form" })}>
             Edit
@@ -269,10 +293,18 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
         <Field
           label="Amount"
           error={error?.field === "amount" ? error.text : null}
-          hint={`Available: ${formatZka(wallet.spendable)} ${TICKER}`}
+          hint={
+            (wallet.maxSendableAllTxs ?? 0) > 1 && (wallet.maxSendableAll ?? 0) > 0
+              ? `Available: ${formatZka(wallet.spendable)} ${TICKER} · Full balance splits across ${wallet.maxSendableAllTxs} automatic tx`
+              : `Available: ${formatZka(wallet.spendable)} ${TICKER}`
+          }
           right={
-            wallet.maxSendable > 0 ? (
-              <button type="button" className="link" onClick={() => setAmount(atomsToInput(BigInt(wallet.maxSendable)))}>
+            (wallet.maxSendableAll || wallet.maxSendable) > 0 ? (
+              <button
+                type="button"
+                className="link"
+                onClick={() => setAmount(atomsToInput(BigInt((wallet.maxSendableAll && wallet.maxSendableAll > 0 ? wallet.maxSendableAll : wallet.maxSendable))))}
+              >
                 Max
               </button>
             ) : undefined
@@ -339,8 +371,8 @@ export function Send({ initial, onDone, onActivity }: { initial?: string; onDone
             <dd>{wallet.name}</dd>
             <dt>Available</dt>
             <dd>{formatZka(wallet.spendable)} {TICKER}</dd>
-            <dt>Max in one payment</dt>
-            <dd>{formatZka(wallet.maxSendable)} {TICKER}</dd>
+            <dt>{(wallet.maxSendableAllTxs ?? 0) > 1 ? "Max sendable (all notes)" : "Max in one payment"}</dt>
+            <dd>{formatZka(wallet.maxSendableAll && wallet.maxSendableAll > 0 ? wallet.maxSendableAll : wallet.maxSendable)} {TICKER}</dd>
             {wallet.reserved > 0 && (
               <>
                 <dt>Waiting</dt>
@@ -365,11 +397,52 @@ function SendWorking() {
   const { state } = useWallet();
   const seconds = useElapsed(true);
   const sending = state?.busy === "sending";
+  const progress = state?.sendProgress;
+  const multi = !!progress && progress.total > 1;
+  const pct = multi
+    ? Math.min(100, Math.max(3, Math.round(((progress.step - 1 + (progress.phase === "sending" ? 0.8 : 0.35)) / progress.total) * 100)))
+    : 0;
   return (
     <div className="working" role="status" aria-live="polite">
       <div className="spinner" />
-      <p className="step-title">{sending ? "Handing it to the network" : "Proving the payment"}</p>
-      <p className="muted">{sending ? "Almost done." : `A STARK proof, made in this browser · ${seconds} s`}</p>
+      <p className="step-title">
+        {multi
+          ? progress.phase === "sending"
+            ? `Sending transaction ${progress.step} of ${progress.total}`
+            : `Proving transaction ${progress.step} of ${progress.total}`
+          : sending
+            ? "Handing it to the network"
+            : "Proving the payment"}
+      </p>
+      <p className="muted">
+        {multi
+          ? `${pct}% · ${seconds} s elapsed · each accepted step is saved immediately`
+          : sending
+            ? "Almost done."
+            : `A STARK proof, made in this browser · ${seconds} s`}
+      </p>
+      {multi && (
+        <div
+          style={{
+            width: "100%",
+            maxWidth: 320,
+            height: 6,
+            borderRadius: 3,
+            background: "rgba(255,255,255,0.1)",
+            overflow: "hidden",
+            margin: "4px auto",
+          }}
+        >
+          <div
+            style={{
+              width: `${pct}%`,
+              height: "100%",
+              background: "currentColor",
+              transition: "width 350ms ease",
+            }}
+          />
+        </div>
+      )}
       <ol className="progress">
         <li className="done">
           <i />

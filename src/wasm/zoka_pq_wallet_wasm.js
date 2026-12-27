@@ -143,6 +143,12 @@ export class WebWallet {
         return ret >>> 0;
     }
     /**
+     * Descarta pasos pendientes que aún no se probaron (por ejemplo, si falló un paso).
+     */
+    clearQueue() {
+        wasm.webwallet_clearQueue(this.__wbg_ptr);
+    }
+    /**
      * [`WebWallet::confirm_checkpoint`] en un ensayo de la mainnet antes de su
      * génesis: sus checkpoints firman el hash de su bloque 1, que la página
      * pasa en `genesis` (el que lee de la cadena). Con el génesis compilado
@@ -311,6 +317,68 @@ export class WebWallet {
         return ret >>> 0;
     }
     /**
+     * Planifica un pago que puede dividirse en varias transacciones disjuntas
+     * de hasta 8 notas cada una. Luego cada paso se prueba con
+     * [`WebWallet::prove_next`] para mostrar avance y guardar el estado tras
+     * cada envío aceptado.
+     * @param {string} to
+     * @param {bigint} amount_atoms
+     * @param {string} memo
+     * @returns {string}
+     */
+    planMulti(to, amount_atoms, memo) {
+        let deferred5_0;
+        let deferred5_1;
+        try {
+            const val3 = BigInt.asIntN(64, amount_atoms);
+            let ptr0, len0, ptr1, len1;
+            try {
+                ptr0 = passStringToWasm0(to, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+                len0 = WASM_VECTOR_LEN;
+                ptr1 = passStringToWasm0(memo, wasm.__wbindgen_malloc, wasm.__wbindgen_realloc);
+                len1 = WASM_VECTOR_LEN;
+            } catch (e) {
+                if (ptr1) { wasm.__wbindgen_free(ptr1, len1 * 1, 1); }
+                if (ptr0) { wasm.__wbindgen_free(ptr0, len0 * 1, 1); }
+                throw e;
+            }
+            const ret = wasm.webwallet_planMulti(this.__wbg_ptr, ptr0, len0, val3, ptr1, len1);
+            var ptr4 = ret[0];
+            var len4 = ret[1];
+            if (ret[3]) {
+                ptr4 = 0; len4 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred5_0 = ptr4;
+            deferred5_1 = len4;
+            return getStringFromWasm0(ptr4, len4);
+        } finally {
+            wasm.__wbindgen_free(deferred5_0, deferred5_1, 1);
+        }
+    }
+    /**
+     * Prueba y reserva el próximo paso planificado por [`WebWallet::plan_multi`].
+     * @returns {string}
+     */
+    proveNext() {
+        let deferred2_0;
+        let deferred2_1;
+        try {
+            const ret = wasm.webwallet_proveNext(this.__wbg_ptr);
+            var ptr1 = ret[0];
+            var len1 = ret[1];
+            if (ret[3]) {
+                ptr1 = 0; len1 = 0;
+                throw takeFromExternrefTable0(ret[2]);
+            }
+            deferred2_0 = ptr1;
+            deferred2_1 = len1;
+            return getStringFromWasm0(ptr1, len1);
+        } finally {
+            wasm.__wbindgen_free(deferred2_0, deferred2_1, 1);
+        }
+    }
+    /**
      * Arma y prueba (STARK, segundos) un pago a la dirección completa `to`,
      * y reserva sus notas. Devuelve `{txid, amount_atoms, fee_atoms,
      * expiry}`; los bytes para `POST /transactions`, con
@@ -352,6 +420,8 @@ export class WebWallet {
     }
     /**
      * La comisión de un pago de `amount_atoms`, o por qué no alcanza.
+     * Divide automáticamente en varias transacciones de hasta 8 notas cuando
+     * el monto excede una sola.
      * @param {bigint} amount_atoms
      * @returns {string}
      */

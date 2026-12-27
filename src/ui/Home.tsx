@@ -122,9 +122,11 @@ export function Overview({ go }: { go: (tab: Tab) => void }) {
           <p className="stat-hint">Mined, not spendable yet</p>
         </div>
         <div className="stat">
-          <p className="label">Max in one payment</p>
-          <p className="stat-value">{formatZka(wallet.maxSendable)} {TICKER}</p>
-          <p className="stat-hint">After the network fee</p>
+          <p className="label">{(wallet.maxSendableAllTxs ?? 0) > 1 ? "Max sendable" : "Max in one payment"}</p>
+          <p className="stat-value">{formatZka(wallet.maxSendableAll && wallet.maxSendableAll > 0 ? wallet.maxSendableAll : wallet.maxSendable)} {TICKER}</p>
+          <p className="stat-hint">
+            {(wallet.maxSendableAllTxs ?? 0) > 1 ? `In ${wallet.maxSendableAllTxs} automatic tx` : "After the network fee"}
+          </p>
         </div>
       </div>
 

@@ -41,6 +41,10 @@ export class WebWallet {
      */
     addresses(): number;
     /**
+     * Descarta pasos pendientes que aún no se probaron (por ejemplo, si falló un paso).
+     */
+    clearQueue(): void;
+    /**
      * [`WebWallet::confirm_checkpoint`] en un ensayo de la mainnet antes de su
      * génesis: sus checkpoints firman el hash de su bloque 1, que la página
      * pasa en `genesis` (el que lee de la cadena). Con el génesis compilado
@@ -86,6 +90,17 @@ export class WebWallet {
      */
     next(): number;
     /**
+     * Planifica un pago que puede dividirse en varias transacciones disjuntas
+     * de hasta 8 notas cada una. Luego cada paso se prueba con
+     * [`WebWallet::prove_next`] para mostrar avance y guardar el estado tras
+     * cada envío aceptado.
+     */
+    planMulti(to: string, amount_atoms: bigint, memo: string): string;
+    /**
+     * Prueba y reserva el próximo paso planificado por [`WebWallet::plan_multi`].
+     */
+    proveNext(): string;
+    /**
      * Arma y prueba (STARK, segundos) un pago a la dirección completa `to`,
      * y reserva sus notas. Devuelve `{txid, amount_atoms, fee_atoms,
      * expiry}`; los bytes para `POST /transactions`, con
@@ -94,6 +109,8 @@ export class WebWallet {
     prove(to: string, amount_atoms: bigint, memo: string): string;
     /**
      * La comisión de un pago de `amount_atoms`, o por qué no alcanza.
+     * Divide automáticamente en varias transacciones de hasta 8 notas cuando
+     * el monto excede una sola.
      */
     quote(amount_atoms: bigint): string;
     /**
@@ -213,6 +230,7 @@ export interface InitOutput {
     readonly webwallet_addressRecord: (a: number) => [number, number, number, number];
     readonly webwallet_addressRecordAt: (a: number, b: number) => [number, number, number, number];
     readonly webwallet_addresses: (a: number) => number;
+    readonly webwallet_clearQueue: (a: number) => void;
     readonly webwallet_confirmCheckpoint: (a: number, b: number, c: number) => [number, number, number];
     readonly webwallet_confirmCheckpointOnGenesis: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly webwallet_confirmCheckpointOnRehearsal: (a: number, b: number, c: number, d: number, e: number, f: number, g: number) => [number, number, number];
@@ -222,7 +240,9 @@ export interface InitOutput {
     readonly webwallet_lastTransaction: (a: number) => [number, number, number, number];
     readonly webwallet_new: (a: number, b: number, c: number, d: number, e: number) => [number, number, number];
     readonly webwallet_next: (a: number) => number;
+    readonly webwallet_planMulti: (a: number, b: number, c: number, d: bigint, e: number, f: number) => [number, number, number, number];
     readonly webwallet_prove: (a: number, b: number, c: number, d: bigint, e: number, f: number) => [number, number, number, number];
+    readonly webwallet_proveNext: (a: number) => [number, number, number, number];
     readonly webwallet_quote: (a: number, b: bigint) => [number, number];
     readonly webwallet_release: (a: number) => void;
     readonly webwallet_shortAddress: (a: number) => [number, number, number, number];
