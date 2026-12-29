@@ -286,8 +286,8 @@ function AuthPage({
             A private wallet that lives <em>in your browser.</em>
           </h1>
           <p className="lede">
-            Your recovery words, balance and payment proofs never leave this page. The node it reads from serves the
-            same pages of the chain to every wallet, so it cannot tell which one is yours.
+            Your recovery words and your balance never leave this page. The node it reads from serves the same pages
+            of the chain to every wallet, so reading them tells it nothing about your balance or who paid you.
           </p>
         </section>
         <section className="auth-more" aria-label="About this wallet">
