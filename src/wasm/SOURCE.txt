@@ -1,4 +1,4 @@
-commit 9124314be9a0d07adf611e25316730bd9c0d55b1
+commit 8da7a203c8239b6b707fac2d7d809f2d4e9db3f7
 branch main
 bccf0284627dc1dc6d5499bf510216e55cfb6a32f093b89a4a003e74b44ee8ca  zoka_pq_wallet_wasm.js
 5d89d1241d4b1bca3351c5fea1fb43588e493d90042fcafc54bcc82c56b53125  zoka_pq_wallet_wasm.d.ts
