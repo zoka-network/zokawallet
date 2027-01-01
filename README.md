@@ -64,20 +64,18 @@ node scripts/e2e-browser.mjs [out-dir]   # headless Chrome against the testnet, 
 E2E_WIDTH=390 node scripts/e2e-browser.mjs [out-dir]   # the same at a phone's width
 ```
 
-To update the WebAssembly, run these commands from the node repository:
+To update the WebAssembly, run this from the node repository:
 
-```sh
-cd crates/zoka-pq-wallet-wasm
-wasm-pack build --release --target web --out-dir pkg --no-pack
+```powershell
+scripts\build-wasm.ps1 -Crate zoka-pq-wallet-wasm
 ```
 
 Then run `npm run update-wasm -- <node repository>` here.
 
 ## The mainnet wallet (ready, not published)
 
-One site per network: the network is fixed when the site is built
-(`docs/HOJA-MAINNET.md` of the node repository, D3). Without variables the
-build is the testnet wallet, as today. The mainnet one needs its node's API,
+One site per network: the network is fixed when the site is built. Without
+variables the build is the testnet wallet, as today. The mainnet one needs its node's API,
 its explorer and the hash of its block 1, and refuses to build without them:
 
 ```sh
@@ -131,5 +129,7 @@ tell older, unmarked change from any other payment received, and the page says s
 That total is not shown as a balance.
 
 ## License
+
+Created and maintained by **Natosh Zoka**.
 
 [MIT](LICENSE). The bundled fonts keep their own licenses.
