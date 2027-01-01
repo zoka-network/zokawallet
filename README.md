@@ -3,6 +3,8 @@
 The web wallet of Zoka Quantic, served at `wallet.zoka.network`. It runs on the
 Zoka Quantic Testnet (v3) only.
 
+![The Overview page of the web wallet](docs/images/wallet.png)
+
 Everything that touches the keys runs in the browser:
 
 - The 24 recovery words make the same wallet as in ZSilent and ZKAPriv: BIP-39
