@@ -127,3 +127,7 @@ added to the state the Worker sends, to IndexedDB or to network requests.
 The engine marks the change of the payments it makes. An incoming-only key cannot
 tell older, unmarked change from any other payment received, and the page says so.
 That total is not shown as a balance.
+
+## License
+
+[MIT](LICENSE). The bundled fonts keep their own licenses.
