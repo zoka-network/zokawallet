@@ -115,15 +115,15 @@ What changes on the mainnet:
 `src/lib/network.test.ts` and the mainnet test in `wallet-core.test.ts` check
 it against the node's fixed vectors.
 
-## Claves de vista (rama sin publicar)
+## View keys
 
-En Settings → View keys, la billetera deriva automáticamente la clave de
-entrantes de la cuenta abierta. No cambia la frase, la dirección ni la bóveda.
-Esa es la opción inicial; ver saldo y envíos requiere elegir Full history and
-balance. Al cerrar o bloquear la billetera se desmonta el diálogo. Las claves
-no se agregan al estado enviado por el Worker, a IndexedDB ni a pedidos de red.
-`viewKey()` conserva la clave completa; `incomingViewKey()` agrega la limitada.
+In Settings → View keys, the wallet derives the incoming-only key of the open
+account. The words, the address and the vault do not change. Incoming-only is the
+default; to show the balance and the payments sent, choose Full history and
+balance. Closing or locking the wallet removes the dialog. The keys are never
+added to the state the Worker sends, to IndexedDB or to network requests.
+`viewKey()` returns the full key and `incomingViewKey()` the limited one.
 
-El motor actualizado marca el vuelto al crear pagos. Las claves de entrantes
-no pueden distinguir el vuelto histórico sin marca de otro ingreso; la
-interfaz lo explica. No se muestra ese total como saldo.
+The engine marks the change of the payments it makes. An incoming-only key cannot
+tell older, unmarked change from any other payment received, and the page says so.
+That total is not shown as a balance.
